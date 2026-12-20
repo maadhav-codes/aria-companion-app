@@ -1,0 +1,23 @@
+# Local data & SQLite DB
+data/
+
+# Local config (may contain personal facts/paths)
+config.toml
+
+# Live2D SDK & sample model assets (downloaded manually, not redistributed)
+frontend/public/live2d/
+
+# Node / Frontend
+node_modules/
+.pnpm-store/
+frontend/dist/
+
+# Python / Backend
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# OS / Editor
+.DS_Store

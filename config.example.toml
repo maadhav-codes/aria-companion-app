@@ -1,0 +1,102 @@
+# Aria Companion App — Configuration
+# Copy to config.toml and customize. config.toml is gitignored.
+
+[server]
+host = "127.0.0.1"
+port = 3000
+allowed_origins = ["http://127.0.0.1:3000", "http://localhost:3000"]
+log_level = "INFO"
+heartbeat_interval_s = 15
+heartbeat_timeout_s = 30
+max_unacked_audio_chunks = 3
+max_utterance_seconds = 30
+max_utterance_bytes = 960000 # 30s * 16000 Hz * 2 bytes (s16le mono)
+
+[paths]
+data_dir = "data"
+db_path = "data/companion.sqlite"
+model_cache_dir = "data/models"
+frontend_dist_dir = "frontend/dist"
+vad_assets_dir = "frontend/public/vad"
+
+[database]
+max_messages_retention = 5000
+recent_messages_limit = 100
+
+[persona]
+companion_name = "Aria"
+user_name = "Friend"
+personality_traits = "warm, witty, attentive, playful, grounded"
+allowed_emotions = ["happy", "sad", "thoughtful", "surprised", "shy", "neutral"]
+greeting_away_hours = 6
+
+[ollama]
+base_url = "http://127.0.0.1:11434"
+model = "qwen2.5:3b"
+keep_alive = "30m"
+num_ctx = 4096
+num_predict_voice = 150
+num_predict_text = 512
+temperature = 0.7
+top_p = 0.9
+repeat_penalty = 1.1
+stop = []
+connect_timeout_s = 5.0
+read_timeout_s = 60.0
+
+[prompt_budget]
+max_system_tokens = 450
+max_facts_tokens = 350
+max_history_tokens = 2200
+template_overhead_reserve = 200
+max_fact_chars = 200
+max_facts_count = 50
+
+[stt]
+model_repo = "mlx-community/whisper-base-mlx"
+language = "en"
+temperature = 0.0
+initial_prompt = "Aria, Friend"
+hallucination_patterns = ["[Music]", "[MUSIC]", "Thank you.", "Thanks for watching!", "Thank you for watching."]
+
+[tts]
+engine = "kokoro-onnx"
+model_path = "data/models/kokoro-v1.0.onnx"
+voices_path = "data/models/voices-v1.0.bin"
+voice = "af_heart"
+speed = 1.0
+language = "en"
+sample_rate = 24000
+queue_cap = 3
+
+[chunker]
+first_clause_min_chars = 20
+first_clause_timeout_ms = 600
+later_clause_min_chars = 40
+later_clause_timeout_ms = 1000
+max_clause_chars = 180
+max_tag_buffer_chars = 20
+
+[vad]
+idle_threshold = 0.55
+speaking_threshold = 0.85
+negative_threshold = 0.40
+timestamp_speech_prob = 0.50
+redemption_ms = 600
+min_speech_ms = 200
+pre_speech_pad_ms = 250
+echo_cancellation = true
+noise_suppression = true
+auto_gain_control = false
+
+[avatar]
+model_url = "/live2d/Hiyori/hiyori_free_t08.model3.json"
+max_dpr = 1.5
+delta_clamp_ms = 50
+thinking_feedback_ms = 120
+emotion_min_hold_ms = 800
+neutral_reset_ms = 3500
+rms_noise_floor = 0.015
+rms_gain = 4.5
+rms_attack = 0.45
+rms_release = 0.20

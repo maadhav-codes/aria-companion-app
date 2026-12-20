@@ -1,0 +1,32 @@
+[project]
+name = "aria-companion-app"
+version = "0.1.0"
+description = "Local-first 2D AI companion app running on Apple Silicon (M3, 16 GB)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic>=2.0",
+    "httpx",
+    "numpy",
+    "mlx-whisper",
+    "kokoro-onnx",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
