@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request, Response, status
@@ -13,17 +12,18 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.config import AppConfig
 from backend.db import Database, now_ms
+from backend.prompt_builder import estimate_tokens
 from backend.schemas import ComponentStatus
 
 router = APIRouter(prefix="/api")
 
 
 def estimate_fact_tokens(facts: list[dict[str, Any]]) -> int:
-    """Conservative token estimate matching Doc 07: ceil(len(text) / 3.0)."""
+    """Compute total estimated tokens for all facts (may exceed budget for UI warning)."""
     if not facts:
         return 0
     block = "  Known facts:\n" + "\n".join(f"    - {f['fact']}" for f in facts)
-    return math.ceil(len(block) / 3.0)
+    return estimate_tokens(block)
 
 
 def error_response(status_code: int, code: str, message: str) -> JSONResponse:

@@ -59,6 +59,7 @@ class OllamaConfig(_StrictModel):
     top_p: float = Field(gt=0.0, le=1.0)
     repeat_penalty: float = Field(ge=0.0)
     stop: list[str]
+    think: bool | None = None
     connect_timeout_s: float = Field(gt=0)
     read_timeout_s: float = Field(gt=0)
 

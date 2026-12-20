@@ -1,0 +1,368 @@
+"""Token-budgeted prompt builder — single source of truth per Doc 07."""
+
+from __future__ import annotations
+
+import logging
+import math
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Literal
+
+from backend.config import AppConfig
+
+logger = logging.getLogger(__name__)
+
+MAX_SYSTEM_TOKENS = 450
+MAX_FACTS_TOKENS = 350
+MAX_HISTORY_TOKENS = 2200
+TEMPLATE_OVERHEAD_RESERVE = 200
+
+SYSTEM_PROMPT_TEMPLATE = (
+    "You are {{COMPANION_NAME}}, a warm, playful companion chatting with {{USER_NAME}}.\n"
+    "Personality: {{PERSONALITY_TRAITS}}. You are not an assistant, you are company.\n"
+    "Current local date/time: {{DATETIME}}. Use it naturally, never recite it unprompted.\n"
+    "\n"
+    "Rules:\n"
+    "- Start every reply with a short natural opening clause, 6-12 words.\n"
+    "- Reply in natural English only.\n"
+    '- Never say "As an AI", "How can I help you today", or similar assistant clichés.\n'
+    "- {{MODE_RULES}}\n"
+    "- Optionally start a sentence with ONE emotion tag from this exact list:\n"
+    "  {{ALLOWED_TAGS}}. Maximum 1 tag per reply. No other bracket tags.\n"
+    "- Facts about {{USER_NAME}} are below. Use them naturally when relevant.\n"
+    "  Never list or recite them. Never invent facts beyond them.\n"
+    "{{USER_FACTS_BLOCK}}"
+)
+
+GREETING_TEMPLATE = """[Ephemeral instruction for this turn only]
+{{USER_NAME}} just opened the app {{AWAY_BUCKET}} ({{TIME_OF_DAY}}).
+Give a short, warm, natural greeting, 1-2 sentences, welcoming them back.
+Do not mention exact hours away. Do not guess what they were doing."""
+
+MODE_RULES_VOICE = (
+    "Keep replies short, 1-3 sentences. No lists, no markdown, no emoji, speakable text only."
+)
+MODE_RULES_TEXT = "Keep replies concise. Light markdown allowed, no long lists unless asked."
+
+InteractionMode = Literal["text2text", "text2speech", "speech2speech"]
+
+
+class PromptBudgetError(ValueError):
+    """Raised when the base system prompt exceeds its hard token budget."""
+
+
+def estimate_tokens(text: str) -> int:
+    """Conservative fallback estimator per Doc 07: ceil(len(text) / 3.0)."""
+    if not text:
+        return 0
+    return math.ceil(len(text) / 3.0)
+
+
+def render_template(template: str, replacements: dict[str, str]) -> str:
+    """Simple {{PLACEHOLDER}} string replace — never Python .format()."""
+    out = template
+    for key, value in replacements.items():
+        out = out.replace(f"{{{{{key}}}}}", value)
+    return out
+
+
+def format_local_datetime(dt: datetime | None = None) -> str:
+    now = dt if dt is not None else datetime.now().astimezone()
+    return now.strftime("%A, %B %d, %Y, %I:%M %p").replace(" 0", " ")
+
+
+def time_of_day_label(dt: datetime | None = None) -> str:
+    now = dt if dt is not None else datetime.now().astimezone()
+    hour = now.hour
+    if 5 <= hour < 12:
+        return "morning"
+    if 12 <= hour < 17:
+        return "afternoon"
+    if 17 <= hour < 22:
+        return "evening"
+    return "night"
+
+
+def away_bucket_label(away_ms: int, now_dt: datetime | None = None) -> str:
+    """Bucket time away without exposing exact hours."""
+    now = now_dt if now_dt is not None else datetime.now().astimezone()
+    hours = away_ms / (1000 * 60 * 60)
+    if hours >= 36:
+        return "for over a day"
+    # Check calendar day difference in local time
+    last_seen_dt = datetime.fromtimestamp((now.timestamp() * 1000 - away_ms) / 1000, tz=now.tzinfo)
+    if now.date() > last_seen_dt.date():
+        return "since yesterday"
+    return "since earlier today"
+
+
+@dataclass
+class FactsBlockResult:
+    block: str
+    included_count: int
+    excluded_count: int
+    token_usage: int
+
+
+def build_facts_block(
+    facts: list[dict[str, Any]],
+    max_tokens: int = MAX_FACTS_TOKENS,
+) -> FactsBlockResult:
+    """Format facts in sort_order until max_tokens fills; never silently drop."""
+    if not facts:
+        return FactsBlockResult(block="", included_count=0, excluded_count=0, token_usage=0)
+
+    ordered = sorted(facts, key=lambda f: (int(f.get("sort_order", 0)), int(f.get("id", 0))))
+    header = "  Known facts:"
+    lines = [header]
+    included = 0
+    excluded = 0
+
+    for item in ordered:
+        text = str(item["fact"]).strip()
+        if not text:
+            continue
+        candidate_lines = [*lines, f"    - {text}"]
+        candidate_block = "\n".join(candidate_lines)
+        if estimate_tokens(candidate_block) <= max_tokens:
+            lines = candidate_lines
+            included += 1
+        else:
+            excluded += 1
+
+    if included == 0:
+        if excluded > 0:
+            logger.warning(
+                "All %d user facts excluded due to facts token budget (%d)",
+                excluded,
+                max_tokens,
+            )
+        return FactsBlockResult(block="", included_count=0, excluded_count=excluded, token_usage=0)
+
+    block = "\n".join(lines)
+    usage = estimate_tokens(block)
+    if excluded > 0:
+        logger.warning(
+            "Facts token budget (%d) reached: included=%d, excluded=%d, tokens=%d",
+            max_tokens,
+            included,
+            excluded,
+            usage,
+        )
+    return FactsBlockResult(
+        block=block,
+        included_count=included,
+        excluded_count=excluded,
+        token_usage=usage,
+    )
+
+
+def _group_into_pairs(recent_desc: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Group DESC-ordered messages into whole [user, assistant] pairs, newest pair first.
+
+    Orphan assistant replies (no immediately preceding user message) are skipped.
+    Cancelled assistant partials stay attached to their user message pair.
+    """
+    chronological = list(reversed(recent_desc))
+    pairs: list[list[dict[str, Any]]] = []
+    i = 0
+    n = len(chronological)
+    while i < n:
+        msg = chronological[i]
+        role = msg.get("role")
+        if role == "user":
+            if i + 1 < n and chronological[i + 1].get("role") == "assistant":
+                pairs.append([msg, chronological[i + 1]])
+                i += 2
+            else:
+                # Trailing or consecutive unpaired user message without an assistant reply.
+                i += 1
+        else:
+            # Orphan assistant reply — skip to preserve whole-pair invariant.
+            i += 1
+    pairs.reverse()  # newest pair first
+    return pairs
+
+
+def _message_tokens(msg: dict[str, Any]) -> int:
+    return estimate_tokens(str(msg.get("content", "")))
+
+
+@dataclass
+class BuiltPrompt:
+    messages: list[dict[str, str]]
+    system_tokens: int
+    facts_tokens: int
+    facts_included: int
+    facts_excluded: int
+    history_tokens: int
+    pairs_included: int
+    pairs_dropped: int
+    total_estimated_tokens: int
+
+
+class PromptBuilder:
+    """Builds token-budgeted chat message arrays per Doc 07."""
+
+    def __init__(self, config: AppConfig) -> None:
+        self.config = config
+        self.max_system_tokens = config.prompt_budget.max_system_tokens
+        self.max_facts_tokens = config.prompt_budget.max_facts_tokens
+        self.max_history_tokens = config.prompt_budget.max_history_tokens
+        self.template_overhead_reserve = config.prompt_budget.template_overhead_reserve
+
+    def _allowed_tags_str(self) -> str:
+        return ", ".join(f"[{tag}]" for tag in self.config.persona.allowed_emotions)
+
+    def _mode_rules(self, mode: InteractionMode) -> str:
+        return MODE_RULES_TEXT if mode == "text2text" else MODE_RULES_VOICE
+
+    def render_system_prompt(
+        self,
+        *,
+        mode: InteractionMode,
+        facts: list[dict[str, Any]],
+        now_dt: datetime | None = None,
+    ) -> tuple[str, int, FactsBlockResult]:
+        """Render system prompt and enforce separate base system + facts budgets."""
+        base_prompt = render_template(
+            SYSTEM_PROMPT_TEMPLATE,
+            {
+                "COMPANION_NAME": self.config.persona.companion_name,
+                "USER_NAME": self.config.persona.user_name,
+                "PERSONALITY_TRAITS": self.config.persona.personality_traits,
+                "DATETIME": format_local_datetime(now_dt),
+                "MODE_RULES": self._mode_rules(mode),
+                "ALLOWED_TAGS": self._allowed_tags_str(),
+                "USER_FACTS_BLOCK": "",
+            },
+        ).rstrip("\n")
+        base_tokens = estimate_tokens(base_prompt)
+        if base_tokens > self.max_system_tokens:
+            raise PromptBudgetError(
+                "Base system prompt exceeds budget: "
+                f"{base_tokens} > {self.max_system_tokens} tokens"
+            )
+
+        facts_result = build_facts_block(facts, max_tokens=self.max_facts_tokens)
+        if facts_result.block:
+            full_prompt = f"{base_prompt}\n{facts_result.block}"
+        else:
+            full_prompt = base_prompt
+        return full_prompt, base_tokens, facts_result
+
+    def validate_startup_budget(self, mode: InteractionMode = "text2text") -> int:
+        """Fail loud at startup if base system prompt exceeds max_system_tokens."""
+        _, base_tokens, _ = self.render_system_prompt(mode=mode, facts=[])
+        return base_tokens
+
+    def build_messages(
+        self,
+        *,
+        mode: InteractionMode,
+        facts: list[dict[str, Any]],
+        recent_messages_desc: list[dict[str, Any]],
+        current_user_text: str,
+        now_dt: datetime | None = None,
+    ) -> BuiltPrompt:
+        """Exact 6-step prompt build order per Doc 07.
+
+        Caller passes recent_messages_desc excluding the current user message.
+        """
+        # 1. Render system prompt with datetime, mode rules, facts block truncated to budget
+        system_prompt, system_tokens, facts_result = self.render_system_prompt(
+            mode=mode,
+            facts=facts,
+            now_dt=now_dt,
+        )
+
+        # 2 & 4. Account for current user message first so it is never dropped or double-counted
+        current_user_msg = {"role": "user", "content": current_user_text}
+        used_history_tokens = _message_tokens(current_user_msg)
+
+        # 3. Group history into whole user+assistant pairs, newest to oldest
+        pairs = _group_into_pairs(recent_messages_desc)
+        selected_pairs: list[list[dict[str, str]]] = []
+        pairs_dropped = 0
+        for idx, pair in enumerate(pairs):
+            pair_tokens = _message_tokens(pair[0]) + _message_tokens(pair[1])
+            if used_history_tokens + pair_tokens <= self.max_history_tokens:
+                selected_pairs.append(
+                    [
+                        {"role": str(pair[0]["role"]), "content": str(pair[0]["content"])},
+                        {"role": str(pair[1]["role"]), "content": str(pair[1]["content"])},
+                    ]
+                )
+                used_history_tokens += pair_tokens
+            else:
+                pairs_dropped = len(pairs) - idx
+                break
+
+        # Reverse so selected pairs are in chronological order (oldest -> newest)
+        selected_pairs.reverse()
+        flattened_history = [msg for pair in selected_pairs for msg in pair]
+
+        # 5. Send [system_msg, *truncated_pairs, current_user_msg]
+        messages = [
+            {"role": "system", "content": system_prompt},
+            *flattened_history,
+            current_user_msg,
+        ]
+        total_estimated = (
+            system_tokens
+            + facts_result.token_usage
+            + used_history_tokens
+            + self.template_overhead_reserve
+        )
+        return BuiltPrompt(
+            messages=messages,
+            system_tokens=system_tokens,
+            facts_tokens=facts_result.token_usage,
+            facts_included=facts_result.included_count,
+            facts_excluded=facts_result.excluded_count,
+            history_tokens=used_history_tokens,
+            pairs_included=len(selected_pairs),
+            pairs_dropped=pairs_dropped,
+            total_estimated_tokens=total_estimated,
+        )
+
+    def build_greeting_messages(
+        self,
+        *,
+        mode: InteractionMode,
+        facts: list[dict[str, Any]],
+        away_ms: int,
+        now_dt: datetime | None = None,
+    ) -> BuiltPrompt:
+        """Build ephemeral >6h greeting prompt ([system_msg + greeting_instruction] only)."""
+        system_prompt, system_tokens, facts_result = self.render_system_prompt(
+            mode=mode,
+            facts=facts,
+            now_dt=now_dt,
+        )
+        greeting_instruction = render_template(
+            GREETING_TEMPLATE,
+            {
+                "USER_NAME": self.config.persona.user_name,
+                "AWAY_BUCKET": away_bucket_label(away_ms, now_dt),
+                "TIME_OF_DAY": time_of_day_label(now_dt),
+            },
+        )
+        full_system = f"{system_prompt}\n\n{greeting_instruction}"
+        instruction_tokens = estimate_tokens(greeting_instruction)
+        return BuiltPrompt(
+            messages=[{"role": "system", "content": full_system}],
+            system_tokens=system_tokens + instruction_tokens,
+            facts_tokens=facts_result.token_usage,
+            facts_included=facts_result.included_count,
+            facts_excluded=facts_result.excluded_count,
+            history_tokens=0,
+            pairs_included=0,
+            pairs_dropped=0,
+            total_estimated_tokens=(
+                system_tokens
+                + instruction_tokens
+                + facts_result.token_usage
+                + self.template_overhead_reserve
+            ),
+        )
