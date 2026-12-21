@@ -28,6 +28,7 @@ export type ClientMessage =
     }
   | { type: 'cancel'; sessionId: string; turnId: number }
   | { type: 'audio_ack'; sessionId: string; turnId: number; seq: number }
+  | { type: 'proactive_request'; sessionId: string; mode: 'text2text' | 'text2speech' }
   | { type: 'pong' };
 
 export type ServerMessage =
@@ -82,4 +83,11 @@ export interface HealthResponse {
   stt: ComponentStatus;
   tts: ComponentStatus;
   detail: Record<'ollama' | 'stt' | 'tts', string | null>;
+}
+
+export interface ProactiveSettingsResponse {
+  enabled: boolean;
+  idle_timeout_minutes: number;
+  used_today: string[];
+  day_key: string;
 }

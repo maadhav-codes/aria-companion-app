@@ -214,6 +214,14 @@ export class AriaWsClient {
     });
   }
 
+  public sendProactiveRequest(mode: 'text2text' | 'text2speech'): boolean {
+    return this.sendJson({
+      type: 'proactive_request',
+      sessionId: this.sessionId,
+      mode,
+    });
+  }
+
   private setState(next: ConnectionState): void {
     if (this.state !== next) {
       this.state = next;

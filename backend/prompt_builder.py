@@ -42,6 +42,12 @@ GREETING_TEMPLATE = """[Ephemeral instruction for this turn only]
 Give a short, warm, natural greeting, 1-2 sentences, welcoming them back.
 Do not mention exact hours away. Do not guess what they were doing."""
 
+PROACTIVE_TEMPLATE = """[Ephemeral instruction for this turn only]
+It has been quiet for a bit while {{USER_NAME}} still has the app open ({{TIME_OF_DAY}}).
+{{PROACTIVE_DIRECTIVE}}
+Send one short, natural check-in, 1-2 sentences.
+Do not guess or hallucinate what {{USER_NAME}} has been doing. Do not mention timers or idling."""
+
 MODE_RULES_VOICE = (
     "Keep replies short, 1-3 sentences. No lists, no markdown, no emoji, speakable text only."
 )
@@ -50,6 +56,14 @@ MODE_RULES_TEXT = "Keep replies concise. Light markdown allowed, no long lists u
 InteractionMode = Literal["text2text", "text2speech", "speech2speech"]
 FamiliarityTier = Literal["new", "familiar", "close"]
 TimeOfDay = Literal["morning", "afternoon", "evening", "night"]
+ProactiveType = Literal["topic_callback", "fact_question", "time_comment", "mood_thought"]
+
+PROACTIVE_TYPES: tuple[ProactiveType, ...] = (
+    "topic_callback",
+    "fact_question",
+    "time_comment",
+    "mood_thought",
+)
 
 TIME_OF_DAY_MOOD_BASELINE: dict[TimeOfDay, str] = {
     "morning": "Mood: fresh, bright morning energy.",
@@ -136,6 +150,63 @@ def build_greeting_style(dt: datetime | None = None) -> str:
     if is_sleepy_hour(now):
         return f"{style} You're feeling a bit sleepy—keep it soft and brief."
     return style
+
+
+def current_day_key(dt: datetime | None = None) -> str:
+    """Local calendar date key (YYYY-MM-DD) for daily proactive rotation."""
+    now = dt if dt is not None else datetime.now().astimezone()
+    return now.strftime("%Y-%m-%d")
+
+
+def select_next_proactive_type(
+    used_today: list[str],
+    *,
+    topics: list[str],
+    facts: list[dict[str, Any]],
+) -> ProactiveType | None:
+    """Rotate proactive content types with no repeats on the same day."""
+    used = set(used_today)
+    remaining = [t for t in PROACTIVE_TYPES if t not in used]
+    if not remaining:
+        return None
+    has_topics = any(str(t).strip() for t in topics)
+    has_facts = any(str(f.get("fact", "")).strip() for f in facts)
+    # Prefer grounded types first when data is available.
+    for candidate in remaining:
+        if candidate == "topic_callback" and not has_topics:
+            continue
+        if candidate == "fact_question" and not has_facts:
+            continue
+        return candidate
+    # Fallback to remaining unused type (e.g., if neither topics nor facts exist yet).
+    return remaining[0]
+
+
+def build_proactive_directive(
+    proactive_type: ProactiveType,
+    *,
+    topics: list[str],
+    facts: list[dict[str, Any]],
+    now_dt: datetime | None = None,
+) -> str:
+    """Build concise, non-hallucinating instruction for a single proactive type."""
+    tod = time_of_day_label(now_dt)
+    clean_topics = [str(t).strip() for t in topics if str(t).strip()]
+    clean_facts = [str(f.get("fact", "")).strip() for f in facts if str(f.get("fact", "")).strip()]
+
+    if proactive_type == "topic_callback" and clean_topics:
+        return (
+            f"Bring up the recent topic '{clean_topics[-1]}' casually in the present tense, "
+            "without inventing past events."
+        )
+    if proactive_type == "fact_question" and clean_facts:
+        return (
+            f"Ask one light, curious question related to this known fact: '{clean_facts[0]}'. "
+            "Do not assume anything beyond it."
+        )
+    if proactive_type == "time_comment":
+        return f"Share a brief, cozy observation about this {tod} moment."
+    return "Share one short, warm, present-moment thought matching your current mood."
 
 
 def away_bucket_label(away_ms: int, now_dt: datetime | None = None) -> str:
@@ -474,6 +545,59 @@ class PromptBuilder:
         full_system = f"{system_prompt}\n\n{greeting_instruction}"
         instruction_tokens = estimate_tokens(greeting_instruction)
         user_trigger = {"role": "user", "content": "(opened app)"}
+        user_trigger_tokens = _message_tokens(user_trigger)
+        return BuiltPrompt(
+            messages=[{"role": "system", "content": full_system}, user_trigger],
+            system_tokens=system_tokens + instruction_tokens,
+            facts_tokens=facts_result.token_usage,
+            facts_included=facts_result.included_count,
+            facts_excluded=facts_result.excluded_count,
+            history_tokens=user_trigger_tokens,
+            pairs_included=0,
+            pairs_dropped=0,
+            total_estimated_tokens=(
+                system_tokens
+                + instruction_tokens
+                + user_trigger_tokens
+                + facts_result.token_usage
+                + self.template_overhead_reserve
+            ),
+        )
+
+    def build_proactive_messages(
+        self,
+        *,
+        mode: InteractionMode,
+        proactive_type: ProactiveType,
+        facts: list[dict[str, Any]],
+        companion_state: dict[str, Any] | None = None,
+        now_dt: datetime | None = None,
+    ) -> BuiltPrompt:
+        """Build ephemeral proactive initiation prompt with Qwen 3.5 user trigger."""
+        system_prompt, system_tokens, facts_result = self.render_system_prompt(
+            mode=mode,
+            facts=facts,
+            companion_state=companion_state,
+            now_dt=now_dt,
+        )
+        topics = list((companion_state or {}).get("last_topics") or [])
+        directive = build_proactive_directive(
+            proactive_type,
+            topics=topics,
+            facts=facts,
+            now_dt=now_dt,
+        )
+        instruction = render_template(
+            PROACTIVE_TEMPLATE,
+            {
+                "USER_NAME": self.config.persona.user_name,
+                "TIME_OF_DAY": time_of_day_label(now_dt),
+                "PROACTIVE_DIRECTIVE": directive,
+            },
+        )
+        full_system = f"{system_prompt}\n\n{instruction}"
+        instruction_tokens = estimate_tokens(instruction)
+        user_trigger = {"role": "user", "content": "(quiet moment)"}
         user_trigger_tokens = _message_tokens(user_trigger)
         return BuiltPrompt(
             messages=[{"role": "system", "content": full_system}, user_trigger],

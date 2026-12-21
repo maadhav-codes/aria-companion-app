@@ -10,6 +10,7 @@ import pytest
 from backend.config import load_config
 from backend.prompt_builder import (
     GREETING_STYLE_BY_TOD,
+    PROACTIVE_TYPES,
     SLEEPY_BEHAVIOR_LINE,
     TIME_OF_DAY_MOOD_BASELINE,
     TONE_GUIDANCE_BY_TIER,
@@ -24,6 +25,7 @@ from backend.prompt_builder import (
     familiarity_tier,
     is_sleepy_hour,
     render_template,
+    select_next_proactive_type,
     time_of_day_label,
 )
 
@@ -299,3 +301,33 @@ def test_time_of_day_routine_and_sleepy_behavior() -> None:
     assert TIME_OF_DAY_MOOD_BASELINE["night"] in greet_late.messages[0]["content"]
     assert SLEEPY_BEHAVIOR_LINE in greet_late.messages[0]["content"]
     assert "sleepy" in greet_late.messages[0]["content"]
+
+
+def test_proactive_rotation_and_prompt_builder() -> None:
+    topics = ["sourdough"]
+    facts = [{"id": 1, "fact": "Lives in Ranchi", "sort_order": 0}]
+    used: list[str] = []
+    for expected in PROACTIVE_TYPES:
+        nxt = select_next_proactive_type(used, topics=topics, facts=facts)
+        assert nxt == expected
+        used.append(nxt)
+    # No repeats in the same day
+    assert select_next_proactive_type(used, topics=topics, facts=facts) is None
+
+    # Without topics or facts, skips ungrounded types first
+    assert select_next_proactive_type([], topics=[], facts=[]) == "time_comment"
+
+    cfg = _cfg()
+    builder = PromptBuilder(cfg)
+    now_dt = datetime(2026, 12, 21, 15, 0, tzinfo=UTC)
+    built = builder.build_proactive_messages(
+        mode="text2text",
+        proactive_type="topic_callback",
+        facts=facts,
+        companion_state={"first_met_at": int(now_dt.timestamp() * 1000), "last_topics": topics},
+        now_dt=now_dt,
+    )
+    assert len(built.messages) == 2
+    assert built.messages[1] == {"role": "user", "content": "(quiet moment)"}
+    assert "sourdough" in built.messages[0]["content"]
+    assert "Do not guess or hallucinate" in built.messages[0]["content"]

@@ -13,13 +13,13 @@ def test_wal_and_migration_idempotency(tmp_path: Path) -> None:
     db.connect()
     assert db_path.exists()
     assert db.get_journal_mode() == "wal"
-    assert db.get_user_version() == 2
+    assert db.get_user_version() == 3
     db.close()
 
     # Reconnect should be idempotent.
     db2 = Database(db_path)
     db2.connect()
-    assert db2.get_user_version() == 2
+    assert db2.get_user_version() == 3
     db2.close()
 
 
@@ -141,4 +141,20 @@ def test_companion_state_helpers_and_seeding(tmp_path: Path) -> None:
     assert db.get_session_user_messages("missing") == []
     assert db.has_session_user_messages("s1") is True
     assert db.has_session_user_messages("missing") is False
+
+    # Proactive log & is_proactive flag
+    pm = db.add_message(
+        role="assistant",
+        content="Just checking in!",
+        session_id="s1",
+        turn_id=0,
+        mode="text2text",
+        is_proactive=True,
+    )
+    assert pm["is_proactive"] == 1
+    assert db.get_proactive_types_for_day("2026-12-21") == []
+    db.log_proactive("topic_callback", "2026-12-21")
+    db.log_proactive("time_comment", "2026-12-21")
+    assert db.get_proactive_types_for_day("2026-12-21") == ["topic_callback", "time_comment"]
+    assert db.get_proactive_types_for_day("2026-12-22") == []
     db.close()

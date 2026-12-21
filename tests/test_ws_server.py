@@ -560,3 +560,100 @@ def test_ollama_error_still_increments_turn_and_session(tmp_path: Path) -> None:
         state = app.state.db.get_companion_state()
         assert state["total_sessions"] == 1
         assert state["total_turns"] == 1
+
+
+def test_proactive_rotation_no_same_day_repeats_and_persists_flag(tmp_path: Path) -> None:
+    captured: list[dict] = []
+    app = _make_test_app(
+        tmp_path,
+        tokens=["Hey, just a quick thought!"],
+        captured_requests=captured,
+    )
+    with TestClient(app) as client:
+        app.state.db.append_topics(["sourdough"])
+        app.state.db.add_fact("Lives in Ranchi")
+
+        with client.websocket_connect("/ws") as ws:
+            ws.receive_json()  # status
+            ws.send_json({"type": "hello", "sessionId": "sess-pro"})
+
+            # Fire 4 proactive requests -> all 4 distinct types rotate in order
+            for _ in range(4):
+                ws.send_json(
+                    {
+                        "type": "proactive_request",
+                        "sessionId": "sess-pro",
+                        "mode": "text2text",
+                    }
+                )
+                msgs = _receive_until(ws, "done")
+                assert msgs[-1]["turnId"] == 0
+                assert msgs[-1]["status"] == "completed"
+
+            # 5th proactive request on same day is silently ignored (no repeat)
+            ws.send_json(
+                {
+                    "type": "proactive_request",
+                    "sessionId": "sess-pro",
+                    "mode": "text2text",
+                }
+            )
+            # Send a normal user turn to prove stream works and turnId flow is intact
+            ws.send_json(
+                {
+                    "type": "text_input",
+                    "sessionId": "sess-pro",
+                    "turnId": 1,
+                    "text": "I'm back!",
+                    "mode": "text2text",
+                }
+            )
+            msgs_after = _receive_until(ws, "done")
+            assert msgs_after[-1]["turnId"] == 1
+            assert msgs_after[-1]["status"] == "completed"
+
+        all_msgs = app.state.db.get_all_messages()
+        proactive_msgs = [m for m in all_msgs if m["is_proactive"] == 1]
+        assert len(proactive_msgs) == 4
+        # Only the 1 real user turn counted toward familiarity counters
+        state = app.state.db.get_companion_state()
+        assert state["total_turns"] == 1
+        assert state["total_sessions"] == 1
+
+        # Verify all 4 types logged today with no duplicates
+        from backend.prompt_builder import current_day_key
+
+        used = app.state.db.get_proactive_types_for_day(current_day_key())
+        assert used == ["topic_callback", "fact_question", "time_comment", "mood_thought"]
+
+
+def test_proactive_cancel_skips_log_and_persistence(tmp_path: Path) -> None:
+    streams: list[_ChunkedNDJSONStream] = []
+    tokens = ["Just checking in, ", "hope your day ", "is going well! "] * 4
+    app = _make_test_app(tmp_path, tokens=tokens, delay_s=0.05, last_stream_ref=streams)
+
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as ws:
+            ws.receive_json()  # status
+            ws.send_json({"type": "hello", "sessionId": "sess-pro-cancel"})
+            ws.send_json(
+                {
+                    "type": "proactive_request",
+                    "sessionId": "sess-pro-cancel",
+                    "mode": "text2text",
+                }
+            )
+            first = ws.receive_json()
+            assert first["type"] == "text_delta"
+            assert first["turnId"] == 0
+
+            ws.send_json({"type": "cancel", "sessionId": "sess-pro-cancel", "turnId": 0})
+            msgs = _receive_until(ws, "done")
+            assert msgs[-1]["turnId"] == 0
+            assert msgs[-1]["status"] == "cancelled"
+            assert streams and streams[0].closed is True
+
+        assert app.state.db.get_all_messages() == []
+        from backend.prompt_builder import current_day_key
+
+        assert app.state.db.get_proactive_types_for_day(current_day_key()) == []

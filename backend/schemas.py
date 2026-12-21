@@ -83,8 +83,20 @@ class PongMsg(Base):
     type: Literal["pong"] = "pong"
 
 
+class ProactiveRequestMsg(Base):
+    type: Literal["proactive_request"] = "proactive_request"
+    sessionId: str = Field(min_length=1, max_length=64)
+    mode: Literal["text2text", "text2speech"] = "text2text"
+
+
 ClientMessage = Annotated[
-    HelloMsg | UtteranceStartMsg | TextInputMsg | CancelMsg | AudioAckMsg | PongMsg,
+    HelloMsg
+    | UtteranceStartMsg
+    | TextInputMsg
+    | CancelMsg
+    | AudioAckMsg
+    | PongMsg
+    | ProactiveRequestMsg,
     Field(discriminator="type"),
 ]
 

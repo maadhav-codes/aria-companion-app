@@ -15,7 +15,7 @@ import {
   isSleepyHour,
 } from './lib/timeOfDay';
 import { AriaWsClient, type ConnectionState } from './lib/wsClient';
-import type { InteractionMode, ServerMessage } from './types/ws';
+import type { InteractionMode, ProactiveSettingsResponse, ServerMessage } from './types/ws';
 
 export default function App() {
   const [connection, setConnection] = useState<ConnectionState>('connecting');
@@ -33,6 +33,15 @@ export default function App() {
   const [activeTurnId, setActiveTurnId] = useState<number | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [proactiveEnabled, setProactiveEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('aria_proactive_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [proactiveIdleMinutes, setProactiveIdleMinutes] = useState<number>(10);
   const [nowDate, setNowDate] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -48,23 +57,6 @@ export default function App() {
     avatarRef.current?.setSleepy(sleepy);
   }, [timeOfDay, sleepy]);
 
-  // Reset idle-life timer on user interaction so sleepy mode exits instantly.
-  useEffect(() => {
-    let lastSignal = 0;
-    const onActivity = () => {
-      const now = performance.now();
-      if (now - lastSignal < 500) return;
-      lastSignal = now;
-      avatarRef.current?.notifyUserActivity();
-    };
-    window.addEventListener('pointerdown', onActivity, { passive: true });
-    window.addEventListener('keydown', onActivity, { passive: true });
-    return () => {
-      window.removeEventListener('pointerdown', onActivity);
-      window.removeEventListener('keydown', onActivity);
-    };
-  }, []);
-
   const clientRef = useRef<AriaWsClient | null>(null);
   const avatarRef = useRef<AvatarHandle | null>(null);
   const playerRef = useRef<AudioPlayer | null>(null);
@@ -74,8 +66,117 @@ export default function App() {
   const pendingEmotionRef = useRef<string | undefined>(undefined);
   const lastSpeechTsRef = useRef<number | null>(null);
   const hasVoiceAudioRef = useRef(false);
+  const proactiveSentThisIdleRef = useRef(false);
+  const proactiveTimerRef = useRef<number | null>(null);
+  const proactiveEnabledRef = useRef(proactiveEnabled);
+  const proactiveIdleMinutesRef = useRef(proactiveIdleMinutes);
+  const audioUnlockedRef = useRef(audioUnlocked);
+  const activeTurnIdRef = useRef<number | null>(activeTurnId);
+  const vadActiveRef = useRef(vadActive);
+  const pttRecordingRef = useRef(pttRecording);
+  const connectionRef = useRef<ConnectionState>(connection);
+  const ollamaStatusRef = useRef(statuses.ollama);
+  const serverMsgSeqRef = useRef(0);
+  const activeServerMsgIdRef = useRef<string | null>(null);
 
   modeRef.current = mode;
+  proactiveEnabledRef.current = proactiveEnabled;
+  proactiveIdleMinutesRef.current = proactiveIdleMinutes;
+  audioUnlockedRef.current = audioUnlocked;
+  activeTurnIdRef.current = activeTurnId;
+  vadActiveRef.current = vadActive;
+  pttRecordingRef.current = pttRecording;
+  connectionRef.current = connection;
+  ollamaStatusRef.current = statuses.ollama;
+
+  const scheduleProactiveTimer = useCallback(() => {
+    if (proactiveTimerRef.current !== null) {
+      window.clearTimeout(proactiveTimerRef.current);
+      proactiveTimerRef.current = null;
+    }
+    if (!proactiveEnabledRef.current || proactiveSentThisIdleRef.current) {
+      return;
+    }
+    const delayMs = Math.max(1000, proactiveIdleMinutesRef.current * 60_000);
+    proactiveTimerRef.current = window.setTimeout(() => {
+      proactiveTimerRef.current = null;
+      if (
+        !proactiveEnabledRef.current ||
+        proactiveSentThisIdleRef.current ||
+        connectionRef.current !== 'open' ||
+        ollamaStatusRef.current !== 'ready' ||
+        activeTurnIdRef.current !== null ||
+        vadActiveRef.current ||
+        pttRecordingRef.current
+      ) {
+        return;
+      }
+      const deliveryMode: 'text2text' | 'text2speech' =
+        audioUnlockedRef.current && modeRef.current !== 'text2text' ? 'text2speech' : 'text2text';
+      const sent = clientRef.current?.sendProactiveRequest(deliveryMode) ?? false;
+      if (sent) {
+        proactiveSentThisIdleRef.current = true;
+      }
+    }, delayMs);
+  }, []);
+
+  const resetProactiveIdle = useCallback(() => {
+    proactiveSentThisIdleRef.current = false;
+    scheduleProactiveTimer();
+  }, [scheduleProactiveTimer]);
+
+  // Reset idle-life and proactive timers on user interaction.
+  useEffect(() => {
+    let lastSignal = 0;
+    const onActivity = () => {
+      const now = performance.now();
+      if (now - lastSignal < 500) return;
+      lastSignal = now;
+      avatarRef.current?.notifyUserActivity();
+      resetProactiveIdle();
+    };
+    window.addEventListener('pointerdown', onActivity, { passive: true });
+    window.addEventListener('keydown', onActivity, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('keydown', onActivity);
+    };
+  }, [resetProactiveIdle]);
+
+  // Fetch server-configured proactive idle timeout once on mount.
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/proactive')
+      .then((res) => (res.ok ? (res.json() as Promise<ProactiveSettingsResponse>) : null))
+      .then((data) => {
+        if (!data || cancelled) return;
+        setProactiveIdleMinutes(data.idle_timeout_minutes);
+        if (!data.enabled) {
+          setProactiveEnabled(false);
+        }
+      })
+      .catch(() => {
+        // Keep local defaults if endpoint unreachable at startup.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('aria_proactive_enabled', String(proactiveEnabled));
+    } catch {
+      // ignore storage errors
+    }
+    scheduleProactiveTimer();
+    return () => {
+      if (proactiveTimerRef.current !== null) {
+        window.clearTimeout(proactiveTimerRef.current);
+        proactiveTimerRef.current = null;
+      }
+    };
+  }, [proactiveEnabled, proactiveIdleMinutes, scheduleProactiveTimer]);
 
   const stopLocalPlayback = useCallback((nextAvatarState: 'idle' | 'listening') => {
     playerRef.current?.stopAll();
@@ -106,8 +207,10 @@ export default function App() {
     }
     client.sendBinary(encodeAudioFrame(MAGIC_UTTERANCE, turnId, 0, UTTERANCE_SAMPLE_RATE, pcm16));
     setActiveTurnId(turnId);
+    avatarRef.current?.notifyUserActivity();
+    resetProactiveIdle();
     avatarRef.current?.setState('thinking');
-  }, []);
+  }, [resetProactiveIdle]);
 
   const handleUnlockAudio = useCallback(() => {
     const player = playerRef.current;
@@ -122,9 +225,20 @@ export default function App() {
   const handleBargeIn = useCallback(() => {
     // Doc 04: stop local audio <50ms, speaking -> listening, cancel neutral reset, send cancel.
     stopLocalPlayback('listening');
+    avatarRef.current?.notifyUserActivity();
+    resetProactiveIdle();
     clientRef.current?.sendCancel();
     setActiveTurnId(null);
-  }, [stopLocalPlayback]);
+  }, [stopLocalPlayback, resetProactiveIdle]);
+
+  const resolveAssistantMsgId = (turnId: number): string => {
+    if (turnId !== 0) return `asst-${turnId}`;
+    if (activeServerMsgIdRef.current === null) {
+      serverMsgSeqRef.current += 1;
+      activeServerMsgIdRef.current = `asst-0-${serverMsgSeqRef.current}`;
+    }
+    return activeServerMsgIdRef.current;
+  };
 
   const handleServerMessage = useCallback((msg: ServerMessage) => {
     switch (msg.type) {
@@ -147,7 +261,7 @@ export default function App() {
           playerRef.current?.setClauseEmotion(msg.turnId, msg.seq, msg.tag);
         }
         setMessages((prev) => {
-          const targetId = `asst-${msg.turnId}`;
+          const targetId = resolveAssistantMsgId(msg.turnId);
           const idx = prev.findIndex((m) => m.id === targetId);
           if (idx === -1) {
             return [
@@ -175,7 +289,7 @@ export default function App() {
         const emotion = pendingEmotionRef.current;
         pendingEmotionRef.current = undefined;
         setMessages((prev) => {
-          const targetId = `asst-${msg.turnId}`;
+          const targetId = resolveAssistantMsgId(msg.turnId);
           const idx = prev.findIndex((m) => m.id === targetId);
           if (idx === -1) {
             return [
@@ -208,9 +322,14 @@ export default function App() {
         playerRef.current?.markAudioDone(msg.turnId);
         return;
 
-      case 'done':
+      case 'done': {
         pendingEmotionRef.current = undefined;
         setActiveTurnId(null);
+        const targetId =
+          msg.turnId === 0 ? activeServerMsgIdRef.current : `asst-${msg.turnId}`;
+        if (msg.turnId === 0) {
+          activeServerMsgIdRef.current = null;
+        }
         if (msg.status === 'cancelled') {
           playerRef.current?.stopAll();
           vadRef.current?.setSpeakingMode(false);
@@ -220,11 +339,13 @@ export default function App() {
           avatarRef.current?.setState('idle');
           avatarRef.current?.notifyAudioQueueEmpty();
         }
-        setMessages((prev) => {
-          const targetId = `asst-${msg.turnId}`;
-          return prev.map((m) => (m.id === targetId ? { ...m, status: msg.status } : m));
-        });
+        if (targetId) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === targetId ? { ...m, status: msg.status } : m))
+          );
+        }
         return;
+      }
 
       case 'error':
         if (msg.code === 'stt_empty') {
@@ -446,6 +567,7 @@ export default function App() {
     playerRef.current?.beginTurn(turnId);
     setActiveTurnId(turnId);
     avatarRef.current?.notifyUserActivity();
+    resetProactiveIdle();
     avatarRef.current?.setState('thinking');
     setMessages((prev) => [
       ...prev,
@@ -489,13 +611,28 @@ export default function App() {
             </div>
             <StatusBadges connection={connection} statuses={statuses} />
           </div>
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            className="shrink-0 rounded-lg border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
-          >
-            Facts
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setProactiveEnabled((v) => !v)}
+              aria-pressed={proactiveEnabled}
+              title={`Proactive check-ins after ${proactiveIdleMinutes} min idle`}
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                proactiveEnabled
+                  ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200 hover:bg-emerald-900/50'
+                  : 'border-zinc-700/80 bg-zinc-900 text-zinc-400 hover:bg-zinc-800'
+              }`}
+            >
+              Proactive: {proactiveEnabled ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="shrink-0 rounded-lg border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+            >
+              Facts
+            </button>
+          </div>
         </header>
 
         <ChatPanel

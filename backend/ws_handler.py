@@ -17,7 +17,13 @@ from backend.config import AppConfig
 from backend.db import Database, now_ms
 from backend.ollama_client import OllamaClient, OllamaError, OllamaStream
 from backend.parser import Clause, ClauseChunker, EmotionTagParser
-from backend.prompt_builder import PromptBudgetError, PromptBuilder
+from backend.prompt_builder import (
+    ProactiveType,
+    PromptBudgetError,
+    PromptBuilder,
+    current_day_key,
+    select_next_proactive_type,
+)
 from backend.schemas import (
     MAGIC_TTS_AUDIO,
     MAGIC_UTTERANCE,
@@ -34,6 +40,7 @@ from backend.schemas import (
     LlmDoneMsg,
     PingMsg,
     PongMsg,
+    ProactiveRequestMsg,
     StatusMsg,
     TextDeltaMsg,
     TextInputMsg,
@@ -60,6 +67,8 @@ class ActiveTurn:
     turn_id: int
     mode: InteractionMode
     is_greeting: bool = False
+    is_proactive: bool = False
+    proactive_type: ProactiveType | None = None
     state: TurnState = "idle"
     user_text: str = ""
     user_saved: bool = False
@@ -230,7 +239,15 @@ class ClientSession:
         except ValidationError as exc:
             # Unknown message types are logged and ignored per Doc 06.
             raw_type = data.get("type")
-            known_types = {"hello", "utterance_start", "text_input", "cancel", "audio_ack", "pong"}
+            known_types = {
+                "hello",
+                "utterance_start",
+                "text_input",
+                "cancel",
+                "audio_ack",
+                "pong",
+                "proactive_request",
+            }
             if raw_type not in known_types:
                 self._log(logging.WARNING, "Ignoring unknown message type: %r", raw_type)
                 return
@@ -268,6 +285,8 @@ class ClientSession:
             await self._handle_text_input(msg)
         elif isinstance(msg, UtteranceStartMsg):
             await self._handle_utterance_start(msg)
+        elif isinstance(msg, ProactiveRequestMsg):
+            await self._handle_proactive_request(msg)
 
     async def _handle_hello(self, msg: HelloMsg) -> None:
         self.session_id = msg.sessionId
@@ -401,6 +420,35 @@ class ClientSession:
 
         turn.task = asyncio.create_task(self._run_stt_then_llm(turn, pcm_bytes))
 
+    async def _handle_proactive_request(self, msg: ProactiveRequestMsg) -> None:
+        cfg = self.manager.config
+        if not cfg.proactive.enabled or self.active_turn is not None:
+            return
+        db = self.manager.db
+        day_key = current_day_key()
+        used_today = db.get_proactive_types_for_day(day_key)
+        companion_state = db.get_companion_state()
+        facts = db.list_facts()
+        ptype = select_next_proactive_type(
+            used_today,
+            topics=companion_state.get("last_topics") or [],
+            facts=facts,
+        )
+        if ptype is None:
+            self._log(logging.INFO, "All proactive types already used for %s", day_key)
+            return
+
+        turn = ActiveTurn(
+            session_id=msg.sessionId,
+            turn_id=0,
+            mode=msg.mode,
+            is_proactive=True,
+            proactive_type=ptype,
+            state="llm",
+        )
+        self.active_turn = turn
+        turn.task = asyncio.create_task(self._run_llm_turn(turn))
+
     async def _start_greeting_turn(self, away_ms: int) -> None:
         assert self.session_id is not None
         turn = ActiveTurn(
@@ -420,7 +468,7 @@ class ClientSession:
             self.pending_utterance_turn_id = None
 
     def _save_user_message_and_count(self, turn: ActiveTurn) -> None:
-        if turn.is_greeting or not turn.user_text or turn.user_saved:
+        if turn.is_greeting or turn.is_proactive or not turn.user_text or turn.user_saved:
             return
         db = self.manager.db
         already_counted = (
@@ -457,6 +505,22 @@ class ClientSession:
                     mode=turn.mode,
                     status="completed",
                 )
+            return
+
+        if turn.is_proactive:
+            full_text = "".join(turn.shown_text_parts).strip()
+            if status == "completed" and full_text:
+                db.add_message(
+                    role="assistant",
+                    content=full_text,
+                    session_id=turn.session_id,
+                    turn_id=0,
+                    mode=turn.mode,
+                    status="completed",
+                    is_proactive=True,
+                )
+                if turn.proactive_type is not None:
+                    db.log_proactive(turn.proactive_type, current_day_key())
             return
 
         self._save_user_message_and_count(turn)
@@ -625,6 +689,13 @@ class ClientSession:
                     mode=turn.mode,
                     facts=facts,
                     away_ms=away_ms or 0,
+                    companion_state=companion_state,
+                )
+            elif turn.is_proactive and turn.proactive_type is not None:
+                built = self.manager.prompt_builder.build_proactive_messages(
+                    mode=turn.mode,
+                    proactive_type=turn.proactive_type,
+                    facts=facts,
                     companion_state=companion_state,
                 )
             else:

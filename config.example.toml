@@ -101,3 +101,7 @@ rms_noise_floor = 0.015
 rms_gain = 4.5
 rms_attack = 0.45
 rms_release = 0.20
+
+[proactive]
+enabled = true
+idle_timeout_minutes = 10

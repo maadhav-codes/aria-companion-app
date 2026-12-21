@@ -127,6 +127,11 @@ class AvatarConfig(_StrictModel):
     rms_release: float = Field(gt=0.0, le=1.0)
 
 
+class ProactiveConfig(_StrictModel):
+    enabled: bool = True
+    idle_timeout_minutes: float = Field(default=10.0, gt=0)
+
+
 class AppConfig(_StrictModel):
     server: ServerConfig
     paths: PathsConfig
@@ -139,6 +144,7 @@ class AppConfig(_StrictModel):
     chunker: ChunkerConfig
     vad: VadConfig
     avatar: AvatarConfig
+    proactive: ProactiveConfig = Field(default_factory=ProactiveConfig)
 
 
 def load_config(path: str | Path | None = None) -> AppConfig:

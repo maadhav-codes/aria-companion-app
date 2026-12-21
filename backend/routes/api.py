@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.config import AppConfig
 from backend.db import Database, now_ms
-from backend.prompt_builder import estimate_tokens
+from backend.prompt_builder import current_day_key, estimate_tokens
 from backend.schemas import ComponentStatus
 
 router = APIRouter(prefix="/api")
@@ -200,6 +200,19 @@ async def clear_facts(request: Request) -> Response:
 async def clear_messages(request: Request) -> Response:
     _get_db(request).clear_messages()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/proactive")
+async def get_proactive_settings(request: Request) -> dict[str, Any]:
+    db = _get_db(request)
+    cfg = _get_config(request)
+    day_key = current_day_key()
+    return {
+        "enabled": cfg.proactive.enabled,
+        "idle_timeout_minutes": cfg.proactive.idle_timeout_minutes,
+        "used_today": db.get_proactive_types_for_day(day_key),
+        "day_key": day_key,
+    }
 
 
 @router.get("/export")

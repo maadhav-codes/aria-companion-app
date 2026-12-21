@@ -137,3 +137,16 @@ def test_messages_clear_and_export(tmp_path: Path) -> None:
         assert res2.json()["companion_state"]["last_topics"] == ["jazz", "coffee"]
     finally:
         db.close()
+
+
+def test_proactive_settings_endpoint(tmp_path: Path) -> None:
+    client, db = _make_client(tmp_path)
+    try:
+        r = client.get("/api/proactive")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["enabled"] is True
+        assert body["idle_timeout_minutes"] == 10.0
+        assert body["used_today"] == []
+    finally:
+        db.close()

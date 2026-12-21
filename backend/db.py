@@ -116,15 +116,17 @@ class Database:
         mode: str | None = None,
         status: str = "completed",
         created_at: int | None = None,
+        is_proactive: bool = False,
     ) -> dict[str, Any]:
         ts = now_ms() if created_at is None else created_at
         with self._lock, self.conn:
             cur = self.conn.execute(
                 """
-                INSERT INTO messages (session_id, turn_id, role, content, mode, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?);
+                INSERT INTO messages
+                    (session_id, turn_id, role, content, mode, status, created_at, is_proactive)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?);
                 """,
-                (session_id, turn_id, role, content, mode, status, ts),
+                (session_id, turn_id, role, content, mode, status, ts, int(is_proactive)),
             )
             row = self.conn.execute(
                 "SELECT * FROM messages WHERE id = ?;", (cur.lastrowid,)
@@ -406,3 +408,33 @@ class Database:
                 (session_id,),
             ).fetchone()
             return row is not None
+
+    # --- Proactive initiation log ---
+
+    def get_proactive_types_for_day(self, day_key: str) -> list[str]:
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT proactive_type FROM proactive_log
+                WHERE day_key = ?
+                ORDER BY created_at ASC, id ASC;
+                """,
+                (day_key,),
+            ).fetchall()
+            return [str(r["proactive_type"]) for r in rows]
+
+    def log_proactive(
+        self,
+        proactive_type: str,
+        day_key: str,
+        created_at: int | None = None,
+    ) -> None:
+        ts = now_ms() if created_at is None else created_at
+        with self._lock, self.conn:
+            self.conn.execute(
+                """
+                INSERT INTO proactive_log (proactive_type, day_key, created_at)
+                VALUES (?, ?, ?);
+                """,
+                (proactive_type, day_key, ts),
+            )
