@@ -22,12 +22,20 @@ interface ChatPanelProps {
   onDismissError: () => void;
   onSendText: (text: string) => void;
   onCancel: () => void;
+  audioUnlocked: boolean;
+  onUnlockAudio: () => void;
+  voiceInputMode: 'vad' | 'ptt';
+  onVoiceInputModeChange: (next: 'vad' | 'ptt') => void;
+  vadActive: boolean;
+  pttRecording: boolean;
+  onPttStart: () => void;
+  onPttEnd: () => void;
 }
 
 const MODES: Array<{ id: InteractionMode; label: string; hint: string }> = [
   { id: 'text2text', label: 'Text', hint: 'Fast text replies' },
   { id: 'text2speech', label: 'Text → Voice', hint: 'Type, Aria speaks' },
-  { id: 'speech2speech', label: 'Voice', hint: 'Hands-free (Phase 6)' },
+  { id: 'speech2speech', label: 'Voice', hint: 'Hands-free VAD or Push-to-Talk' },
 ];
 
 function isModeDisabled(mode: InteractionMode, statuses: ComponentStatuses): boolean {
@@ -48,6 +56,14 @@ export function ChatPanel({
   onDismissError,
   onSendText,
   onCancel,
+  audioUnlocked,
+  onUnlockAudio,
+  voiceInputMode,
+  onVoiceInputModeChange,
+  vadActive,
+  pttRecording,
+  onPttStart,
+  onPttEnd,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const listEndRef = useRef<HTMLDivElement | null>(null);
@@ -59,6 +75,7 @@ export function ChatPanel({
 
   const busy = activeTurnId !== null;
   const currentModeDisabled = isModeDisabled(mode, statuses);
+  const needsVoiceUnlock = (mode === 'text2speech' || mode === 'speech2speech') && !audioUnlocked;
   const canSend =
     connected && !busy && !currentModeDisabled && mode !== 'speech2speech' && draft.trim().length > 0;
 
@@ -103,6 +120,20 @@ export function ChatPanel({
           })}
         </div>
       </div>
+
+      {/* AudioContext unlock prompt */}
+      {needsVoiceUnlock && (
+        <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border border-indigo-500/40 bg-indigo-950/50 px-3 py-2 text-xs text-indigo-100">
+          <span>Click to enable voice playback.</span>
+          <button
+            type="button"
+            onClick={onUnlockAudio}
+            className="shrink-0 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500"
+          >
+            Enable Voice
+          </button>
+        </div>
+      )}
 
       {/* Error banner */}
       {errorBanner && (
@@ -175,17 +206,90 @@ export function ChatPanel({
       {/* Composer */}
       <form onSubmit={handleSubmit} className="border-t border-zinc-800/80 p-3">
         {mode === 'speech2speech' ? (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3.5 py-2.5 text-xs text-zinc-400">
-            <span>Voice capture &amp; barge-in wire up in Phase 6.</span>
-            {busy && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="rounded-lg bg-rose-600 px-3 py-1 text-xs font-medium text-white hover:bg-rose-500"
+          <div className="space-y-2">
+            {/* VAD vs Push-to-Talk toggle */}
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <div
+                className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5"
+                role="group"
+                aria-label="Voice input mode"
               >
-                Stop
-              </button>
-            )}
+                <button
+                  type="button"
+                  aria-pressed={voiceInputMode === 'vad'}
+                  onClick={() => onVoiceInputModeChange('vad')}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                    voiceInputMode === 'vad'
+                      ? 'bg-zinc-700 text-zinc-100'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Hands-Free
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={voiceInputMode === 'ptt'}
+                  onClick={() => onVoiceInputModeChange('ptt')}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                    voiceInputMode === 'ptt'
+                      ? 'bg-zinc-700 text-zinc-100'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Push-to-Talk
+                </button>
+              </div>
+              <span className="text-[11px] text-zinc-500">
+                {voiceInputMode === 'vad'
+                  ? 'Headphones required'
+                  : 'Hold Spacebar (no headphones)'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {voiceInputMode === 'vad' ? (
+                <div className="flex h-[44px] flex-1 items-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3.5 text-xs text-zinc-300">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      vadActive ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {!audioUnlocked
+                      ? 'Enable voice above to start listening'
+                      : vadActive
+                        ? 'Listening hands-free — speak naturally to Aria'
+                        : 'Starting microphone VAD...'}
+                  </span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!connected || currentModeDisabled || !audioUnlocked}
+                  onPointerDown={onPttStart}
+                  onPointerUp={onPttEnd}
+                  onPointerLeave={onPttEnd}
+                  className={`h-[44px] flex-1 select-none rounded-xl border text-xs font-medium transition ${
+                    pttRecording
+                      ? 'border-cyan-400 bg-cyan-600 text-white'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
+                  } disabled:cursor-not-allowed disabled:opacity-40`}
+                >
+                  {pttRecording ? 'Recording… release to send' : 'Hold Spacebar or press here to talk'}
+                </button>
+              )}
+
+              {busy && (
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="h-[44px] shrink-0 rounded-xl bg-rose-600 px-4 text-sm font-medium text-white hover:bg-rose-500"
+                >
+                  Stop
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="flex items-end gap-2">

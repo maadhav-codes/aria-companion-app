@@ -24,7 +24,7 @@ class MockWebSocket {
   public sent: Array<string | ArrayBuffer> = [];
   public onopen: (() => void) | null = null;
   public onmessage: ((ev: { data: string | ArrayBuffer }) => void) | null = null;
-  public onclose: (() => void) | null = null;
+  public onclose: ((ev?: { reason?: string }) => void) | null = null;
   public onerror: (() => void) | null = null;
 
   constructor(public url: string) {
@@ -48,9 +48,9 @@ class MockWebSocket {
     this.onmessage?.({ data: buf });
   }
 
-  close() {
+  close(reason = '') {
     this.readyState = MockWebSocket.CLOSED;
-    this.onclose?.();
+    this.onclose?.({ reason });
   }
 }
 
@@ -168,5 +168,22 @@ describe('AriaWsClient', () => {
     const deltas = received.filter((m) => m.type === 'text_delta').map((m) => m.text);
     expect(deltas).toEqual(['fresh', 'Welcome back!']);
     client.disconnect();
+  });
+
+  it('stops auto-reconnecting when superseded by another tab', () => {
+    const onSuperseded = vi.fn();
+    const client = new AriaWsClient({
+      url: 'ws://127.0.0.1:3000/ws',
+      sessionId: 'tab-1',
+      WebSocketImpl: MockWebSocket as unknown as typeof WebSocket,
+      onSuperseded,
+    });
+    client.connect();
+    const ws = MockWebSocket.instances[0];
+    ws.open();
+    ws.close('superseded');
+    vi.advanceTimersByTime(10000);
+    expect(onSuperseded).toHaveBeenCalledTimes(1);
+    expect(MockWebSocket.instances).toHaveLength(1);
   });
 });

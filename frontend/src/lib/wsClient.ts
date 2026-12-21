@@ -18,6 +18,7 @@ export interface WsClientOptions {
   onMessage?: (msg: ServerMessage) => void;
   onAudioFrame?: (frame: DecodedAudioFrame) => void;
   onConnectionChange?: (state: ConnectionState) => void;
+  onSuperseded?: () => void;
   onProtocolMismatch?: (version: number) => void;
   WebSocketImpl?: typeof WebSocket;
   randomUuid?: () => string;
@@ -54,6 +55,7 @@ export class AriaWsClient {
   private readonly onMessage?: (msg: ServerMessage) => void;
   private readonly onAudioFrame?: (frame: DecodedAudioFrame) => void;
   private readonly onConnectionChange?: (state: ConnectionState) => void;
+  private readonly onSuperseded?: () => void;
   private readonly onProtocolMismatch?: (version: number) => void;
 
   private ws: WebSocket | null = null;
@@ -72,6 +74,7 @@ export class AriaWsClient {
     this.onMessage = options.onMessage;
     this.onAudioFrame = options.onAudioFrame;
     this.onConnectionChange = options.onConnectionChange;
+    this.onSuperseded = options.onSuperseded;
     this.onProtocolMismatch = options.onProtocolMismatch;
   }
 
@@ -121,10 +124,16 @@ export class AriaWsClient {
       }
     };
 
-    socket.onclose = () => {
+    socket.onclose = (event: CloseEvent) => {
       if (this.ws !== socket) return;
       this.ws = null;
       this.setState('closed');
+      if (event?.reason === 'superseded') {
+        // Another tab took over the single session; stop reconnecting to avoid ping-pong loop.
+        this.manuallyClosed = true;
+        this.onSuperseded?.();
+        return;
+      }
       if (!this.manuallyClosed) {
         this.scheduleReconnect();
       }

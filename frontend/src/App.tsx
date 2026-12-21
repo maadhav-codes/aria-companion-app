@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AudioPlayer } from './audio/audioPlayer';
+import { PttRecorder } from './audio/pttController';
+import { VadController } from './audio/vadController';
 import { AvatarCanvas, type AvatarHandle } from './components/AvatarCanvas';
 import { ChatPanel, type ChatMessage } from './components/ChatPanel';
 import { FactsDrawer } from './components/FactsDrawer';
 import { StatusBadges, type ComponentStatuses } from './components/StatusBadges';
+import { MAGIC_UTTERANCE, UTTERANCE_SAMPLE_RATE, encodeAudioFrame } from './lib/audioFrame';
 import { AriaWsClient, type ConnectionState } from './lib/wsClient';
 import type { InteractionMode, ServerMessage } from './types/ws';
 
@@ -14,6 +18,10 @@ export default function App() {
     tts: 'loading',
   });
   const [mode, setMode] = useState<InteractionMode>('text2text');
+  const [voiceInputMode, setVoiceInputMode] = useState<'vad' | 'ptt'>('vad');
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [vadActive, setVadActive] = useState(false);
+  const [pttRecording, setPttRecording] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeTurnId, setActiveTurnId] = useState<number | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -21,7 +29,64 @@ export default function App() {
 
   const clientRef = useRef<AriaWsClient | null>(null);
   const avatarRef = useRef<AvatarHandle | null>(null);
+  const playerRef = useRef<AudioPlayer | null>(null);
+  const vadRef = useRef<VadController | null>(null);
+  const pttRef = useRef<PttRecorder | null>(null);
+  const modeRef = useRef<InteractionMode>(mode);
   const pendingEmotionRef = useRef<string | undefined>(undefined);
+  const lastSpeechTsRef = useRef<number | null>(null);
+  const hasVoiceAudioRef = useRef(false);
+
+  modeRef.current = mode;
+
+  const stopLocalPlayback = useCallback((nextAvatarState: 'idle' | 'listening') => {
+    playerRef.current?.stopAll();
+    vadRef.current?.setSpeakingMode(false);
+    avatarRef.current?.cancelNeutralReset();
+    avatarRef.current?.setState(nextAvatarState);
+  }, []);
+
+  const sendUtterance = useCallback((pcm16: Int16Array, lastSpeechFrameTs: number) => {
+    const client = clientRef.current;
+    if (!client) return;
+    setErrorBanner(null);
+    lastSpeechTsRef.current = lastSpeechFrameTs;
+    hasVoiceAudioRef.current = false;
+
+    const turnId = client.allocateTurnId();
+    const started = client.sendJson({
+      type: 'utterance_start',
+      sessionId: client.sessionId,
+      turnId,
+      mode: 'speech2speech',
+      lastSpeechFrameTs,
+    });
+    if (!started) {
+      client.setActiveTurn(null);
+      setErrorBanner('Not connected to server.');
+      return;
+    }
+    client.sendBinary(encodeAudioFrame(MAGIC_UTTERANCE, turnId, 0, UTTERANCE_SAMPLE_RATE, pcm16));
+    setActiveTurnId(turnId);
+    avatarRef.current?.setState('thinking');
+  }, []);
+
+  const handleUnlockAudio = useCallback(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    void player.unlock().then((ok) => {
+      if (ok) {
+        avatarRef.current?.setAnalyser(player.getAnalyser(), player.isPlaying);
+      }
+    });
+  }, []);
+
+  const handleBargeIn = useCallback(() => {
+    // Doc 04: stop local audio <50ms, speaking -> listening, cancel neutral reset, send cancel.
+    stopLocalPlayback('listening');
+    clientRef.current?.sendCancel();
+    setActiveTurnId(null);
+  }, [stopLocalPlayback]);
 
   const handleServerMessage = useCallback((msg: ServerMessage) => {
     switch (msg.type) {
@@ -40,6 +105,8 @@ export default function App() {
         pendingEmotionRef.current = msg.tag;
         if (msg.seq === null) {
           avatarRef.current?.setEmotion(msg.tag);
+        } else {
+          playerRef.current?.setClauseEmotion(msg.turnId, msg.seq, msg.tag);
         }
         setMessages((prev) => {
           const targetId = `asst-${msg.turnId}`;
@@ -97,15 +164,21 @@ export default function App() {
       }
 
       case 'llm_done':
+        return;
+
       case 'audio_done':
+        playerRef.current?.markAudioDone(msg.turnId);
         return;
 
       case 'done':
         pendingEmotionRef.current = undefined;
         setActiveTurnId(null);
         if (msg.status === 'cancelled') {
+          playerRef.current?.stopAll();
+          vadRef.current?.setSpeakingMode(false);
           avatarRef.current?.setState('idle');
-        } else {
+        } else if (modeRef.current === 'text2text' || !hasVoiceAudioRef.current) {
+          // Playback end is client-tracked for voice turns via AudioPlayer.onQueueEmpty.
           avatarRef.current?.setState('idle');
           avatarRef.current?.notifyAudioQueueEmpty();
         }
@@ -116,6 +189,12 @@ export default function App() {
         return;
 
       case 'error':
+        if (msg.code === 'stt_empty') {
+          // Silent return to listening/idle per Doc 04 (don't shout an alert on brief silence)
+          setActiveTurnId(null);
+          avatarRef.current?.setState('idle');
+          return;
+        }
         setErrorBanner(`${msg.code}: ${msg.message}`);
         if (msg.code !== 'tts_failed') {
           setActiveTurnId(null);
@@ -128,41 +207,205 @@ export default function App() {
     }
   }, []);
 
+  // Initialize WebSocket + AudioPlayer + PTT once
   useEffect(() => {
     const client = new AriaWsClient({
       onConnectionChange: (state) => {
         setConnection(state);
         if (state === 'closed') {
           setActiveTurnId(null);
+          playerRef.current?.stopAll();
+          avatarRef.current?.setState('idle');
         }
+      },
+      onSuperseded: () => {
+        setErrorBanner('Session moved to another tab. Reload this tab to take control.');
       },
       onMessage: handleServerMessage,
       onAudioFrame: (frame) => {
-        // Phase 6 wires AudioPlayer; ack immediately for now so server flow-control never stalls.
-        client.sendAudioAck(frame.turnId, frame.seq);
+        hasVoiceAudioRef.current = true;
+        playerRef.current?.enqueueFrame(frame);
       },
       onProtocolMismatch: (version) => {
         setErrorBanner(`Protocol version mismatch: server=${version}, client=1.`);
       },
     });
     clientRef.current = client;
+
+    const player = new AudioPlayer({
+      onAck: (turnId, seq) => {
+        client.sendAudioAck(turnId, seq);
+      },
+      onClauseEmotion: (_turnId, _seq, tag) => {
+        avatarRef.current?.setEmotion(tag);
+      },
+      onPlaybackStart: (turnId, firstAudioOutTs) => {
+        avatarRef.current?.setAnalyser(player.getAnalyser(), player.isPlaying);
+        avatarRef.current?.setState('speaking');
+        vadRef.current?.setSpeakingMode(true);
+        if (lastSpeechTsRef.current !== null) {
+          const latencyMs = Math.round(firstAudioOutTs - lastSpeechTsRef.current);
+          console.info(`[Latency] turn=${turnId} lastSpeechFrameTs->firstAudioOutTs=${latencyMs}ms`);
+          lastSpeechTsRef.current = null;
+        }
+      },
+      onQueueEmpty: () => {
+        vadRef.current?.setSpeakingMode(false);
+        avatarRef.current?.notifyAudioQueueEmpty();
+        hasVoiceAudioRef.current = false;
+      },
+      onUnlockChange: (unlocked) => {
+        setAudioUnlocked(unlocked);
+        if (unlocked) {
+          avatarRef.current?.setAnalyser(player.getAnalyser(), player.isPlaying);
+        }
+      },
+    });
+    playerRef.current = player;
+
+    const ptt = new PttRecorder({
+      onStart: () => {
+        setPttRecording(true);
+        if (player.isPlaying()) {
+          handleBargeIn();
+        } else {
+          avatarRef.current?.setState('listening');
+        }
+      },
+      onUtterance: (pcm16, ts) => {
+        setPttRecording(false);
+        sendUtterance(pcm16, ts);
+      },
+      onError: (msg) => {
+        setPttRecording(false);
+        setErrorBanner(msg);
+      },
+    });
+    pttRef.current = ptt;
+
     client.connect();
 
     return () => {
+      ptt.cancel();
+      player.destroy();
       client.disconnect();
       clientRef.current = null;
+      playerRef.current = null;
+      pttRef.current = null;
     };
-  }, [handleServerMessage]);
+  }, [handleBargeIn, handleServerMessage, sendUtterance]);
+
+  // Manage Silero VAD lifecycle strictly when speech2speech + hands-free VAD + unlocked
+  useEffect(() => {
+    const shouldRunVad =
+      mode === 'speech2speech' &&
+      voiceInputMode === 'vad' &&
+      audioUnlocked &&
+      statuses.stt !== 'error' &&
+      statuses.tts !== 'error' &&
+      statuses.ollama !== 'error';
+
+    if (!shouldRunVad) {
+      setVadActive(false);
+      const existing = vadRef.current;
+      if (existing) {
+        vadRef.current = null;
+        void existing.destroy();
+      }
+      return;
+    }
+
+    let cancelled = false;
+    const vad = new VadController({
+      isTtsSpeaking: () => Boolean(playerRef.current?.isPlaying()),
+      onListeningStart: () => avatarRef.current?.setState('listening'),
+      onBargeIn: handleBargeIn,
+      onUtterance: sendUtterance,
+      onMisfire: () => {
+        if (!playerRef.current?.isPlaying()) {
+          avatarRef.current?.setState('idle');
+        }
+      },
+      onError: (msg) => setErrorBanner(msg),
+    });
+    vadRef.current = vad;
+
+    void vad
+      .start()
+      .then(() => {
+        if (!cancelled) setVadActive(true);
+      })
+      .catch(() => {
+        if (!cancelled) setVadActive(false);
+      });
+
+    return () => {
+      cancelled = true;
+      setVadActive(false);
+      if (vadRef.current === vad) {
+        vadRef.current = null;
+      }
+      void vad.destroy();
+    };
+  }, [
+    mode,
+    voiceInputMode,
+    audioUnlocked,
+    statuses.ollama,
+    statuses.stt,
+    statuses.tts,
+    handleBargeIn,
+    sendUtterance,
+  ]);
+
+  // Spacebar Push-to-Talk keyboard bindings (only active in speech2speech + ptt)
+  useEffect(() => {
+    if (mode !== 'speech2speech' || voiceInputMode !== 'ptt' || !audioUnlocked || drawerOpen) {
+      return;
+    }
+    const isTypingTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || isTypingTarget(e.target)) return;
+      e.preventDefault();
+      void pttRef.current?.begin();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || isTypingTarget(e.target)) return;
+      e.preventDefault();
+      pttRef.current?.end();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      pttRef.current?.cancel();
+    };
+  }, [mode, voiceInputMode, audioUnlocked, drawerOpen]);
 
   const handleSendText = (text: string) => {
     const client = clientRef.current;
     if (!client || mode === 'speech2speech') return;
     setErrorBanner(null);
+    hasVoiceAudioRef.current = false;
+    lastSpeechTsRef.current = null;
+
+    if (mode === 'text2speech') {
+      void playerRef.current?.unlock();
+    }
+
     const turnId = client.sendTextInput(text, mode);
     if (turnId === null) {
       setErrorBanner('Not connected to server.');
       return;
     }
+    playerRef.current?.beginTurn(turnId);
     setActiveTurnId(turnId);
     avatarRef.current?.setState('thinking');
     setMessages((prev) => [
@@ -172,9 +415,9 @@ export default function App() {
   };
 
   const handleCancel = () => {
+    stopLocalPlayback('idle');
     clientRef.current?.sendCancel();
-    avatarRef.current?.cancelNeutralReset();
-    avatarRef.current?.setState('idle');
+    setActiveTurnId(null);
   };
 
   return (
@@ -205,7 +448,12 @@ export default function App() {
 
         <ChatPanel
           mode={mode}
-          onModeChange={setMode}
+          onModeChange={(next) => {
+            setMode(next);
+            if (next === 'text2text') {
+              pttRef.current?.cancel();
+            }
+          }}
           statuses={statuses}
           connected={connection === 'open'}
           messages={messages}
@@ -214,6 +462,14 @@ export default function App() {
           onDismissError={() => setErrorBanner(null)}
           onSendText={handleSendText}
           onCancel={handleCancel}
+          audioUnlocked={audioUnlocked}
+          onUnlockAudio={handleUnlockAudio}
+          voiceInputMode={voiceInputMode}
+          onVoiceInputModeChange={setVoiceInputMode}
+          vadActive={vadActive}
+          pttRecording={pttRecording}
+          onPttStart={() => void pttRef.current?.begin()}
+          onPttEnd={() => pttRef.current?.end()}
         />
       </section>
 
