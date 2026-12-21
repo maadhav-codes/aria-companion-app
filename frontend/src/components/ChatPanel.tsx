@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Copy, Mic, Send, Square, Volume2, X } from 'lucide-react';
+import { Check, Copy, Keyboard, Mic, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { InteractionMode } from '../types/ws';
 import type { ComponentStatuses } from './StatusBadges';
@@ -108,12 +108,6 @@ function TypingDots() {
   );
 }
 
-const MODES: Array<{ id: InteractionMode; label: string; hint: string }> = [
-  { id: 'text2text', label: 'Text', hint: 'Fast text replies' },
-  { id: 'text2speech', label: 'Text to Voice', hint: 'Type, Aria speaks' },
-  { id: 'speech2speech', label: 'Voice', hint: 'Hands-free VAD or Push-to-Talk' },
-];
-
 function isModeDisabled(mode: InteractionMode, statuses: ComponentStatuses): boolean {
   if (statuses.ollama === 'error') return true;
   if (mode === 'text2speech') return statuses.tts === 'error';
@@ -189,9 +183,28 @@ export function ChatPanel({
     });
   };
   const currentModeDisabled = isModeDisabled(mode, statuses);
+  const voiceRepliesEnabled = mode === 'text2speech';
+  const ttsDisabled = isModeDisabled('text2speech', statuses);
+  const liveVoiceDisabled = isModeDisabled('speech2speech', statuses);
   const needsVoiceUnlock = (mode === 'text2speech' || mode === 'speech2speech') && !audioUnlocked;
   const canSend =
     connected && !busy && !currentModeDisabled && mode !== 'speech2speech' && draft.trim().length > 0;
+
+  const handleToggleSpeaker = () => {
+    if (ttsDisabled) return;
+    if (!voiceRepliesEnabled) {
+      if (!audioUnlocked) onUnlockAudio();
+      onModeChange('text2speech');
+    } else {
+      onModeChange('text2text');
+    }
+  };
+
+  const handleEnterVoiceMode = () => {
+    if (liveVoiceDisabled) return;
+    if (!audioUnlocked) onUnlockAudio();
+    onModeChange('speech2speech');
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -207,56 +220,6 @@ export function ChatPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Mode selector */}
-      <div className="border-b border-white/10 px-4 py-2.5">
-        <div
-          className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-zinc-950/35 p-1 backdrop-blur-md"
-          role="group"
-          aria-label="Interaction mode"
-        >
-          {MODES.map((m) => {
-            const disabled = isModeDisabled(m.id, statuses);
-            const selected = mode === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                disabled={disabled}
-                aria-pressed={selected}
-                title={
-                  disabled
-                    ? `${m.label} unavailable (component error)`
-                    : m.id === 'text2speech'
-                      ? `Type, ${companionName} speaks`
-                      : m.hint
-                }
-                onClick={() => {
-                  if ((m.id === 'text2speech' || m.id === 'speech2speech') && !audioUnlocked) {
-                    onUnlockAudio();
-                  }
-                  onModeChange(m.id);
-                }}
-                className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[13px] font-medium transition ${
-                  selected
-                    ? 'bg-[var(--accent-solid-85)] text-white shadow-sm'
-                    : 'text-zinc-300/85 hover:bg-white/[0.08] hover:text-white'
-                } disabled:cursor-not-allowed disabled:opacity-40`}
-              >
-                {m.id === 'text2speech' ? (
-                  <>
-                    <span>Text</span>
-                    <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>Voice</span>
-                  </>
-                ) : (
-                  m.label
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
       {/* AudioContext unlock prompt */}
       {needsVoiceUnlock && (
         <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent-text)]">
@@ -451,11 +414,22 @@ export function ChatPanel({
                   Push-to-Talk
                 </button>
               </div>
-              <span className="text-xs text-zinc-400">
-                {voiceInputMode === 'vad'
-                  ? 'Headphones required'
-                  : 'Hold Spacebar (no headphones)'}
-              </span>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-xs text-zinc-400">
+                  {voiceInputMode === 'vad'
+                    ? 'Headphones required'
+                    : 'Hold Spacebar'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onModeChange('text2text')}
+                  aria-label="Switch to text mode"
+                  title="Switch to text mode"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:bg-white/[0.1] hover:text-white"
+                >
+                  <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             <div className="flex min-w-0 items-center gap-2">
@@ -520,6 +494,35 @@ export function ChatPanel({
           </div>
         ) : (
           <div className="flex items-end gap-2">
+            <button
+              type="button"
+              disabled={ttsDisabled}
+              aria-pressed={voiceRepliesEnabled}
+              onClick={handleToggleSpeaker}
+              aria-label={
+                voiceRepliesEnabled
+                  ? `Mute ${companionName}'s voice replies`
+                  : `Enable ${companionName}'s voice replies`
+              }
+              title={
+                ttsDisabled
+                  ? 'Voice replies unavailable (TTS error)'
+                  : voiceRepliesEnabled
+                    ? `${companionName} speaks replies (click to mute)`
+                    : `Text only (click to let ${companionName} speak)`
+              }
+              className={`inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border transition ${
+                voiceRepliesEnabled
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'border-white/12 bg-white/[0.05] text-zinc-400 hover:bg-white/[0.1] hover:text-zinc-100'
+              } disabled:cursor-not-allowed disabled:opacity-40`}
+            >
+              {voiceRepliesEnabled ? (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
             <textarea
               ref={inputRef}
               rows={1}
@@ -558,14 +561,30 @@ export function ChatPanel({
                 <span>Stop</span>
               </button>
             ) : (
-              <button
-                type="submit"
-                disabled={!canSend}
-                className="inline-flex h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 text-[13.5px] font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Send</span>
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={liveVoiceDisabled}
+                  onClick={handleEnterVoiceMode}
+                  aria-label="Switch to voice mode"
+                  title={
+                    liveVoiceDisabled
+                      ? 'Voice mode unavailable (STT/TTS error)'
+                      : `Talk to ${companionName} in Voice mode`
+                  }
+                  className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/12 bg-white/[0.05] text-zinc-300 transition hover:bg-white/[0.1] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="submit"
+                  disabled={!canSend}
+                  aria-label="Send message"
+                  className="inline-flex h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 text-[13.5px] font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
             )}
           </div>
         )}

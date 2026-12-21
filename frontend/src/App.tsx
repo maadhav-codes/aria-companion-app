@@ -1,4 +1,4 @@
-import { Menu } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AudioPlayer } from './audio/audioPlayer';
 import { BackchannelPlayer, pickBackchannelKind } from './audio/backchannelPlayer';
@@ -303,7 +303,7 @@ export default function App() {
       if (ctx) {
         backchannelRef.current?.setContext(ctx);
       }
-      backchannelRef.current?.playOnceForTurn(
+      backchannelRef.current?.scheduleOnceForTurn(
         `turn-${turnId}`,
         pickBackchannelKind(sleepyRef.current)
       );
@@ -430,6 +430,7 @@ export default function App() {
         return;
 
       case 'done': {
+        backchannelRef.current?.stop();
         pendingEmotionRef.current = undefined;
         setActiveTurnId(null);
         const targetId =
@@ -455,6 +456,7 @@ export default function App() {
       }
 
       case 'error':
+        backchannelRef.current?.stop();
         if (msg.code === 'stt_empty') {
           // Silent return to listening/idle per Doc 04 (don't shout an alert on brief silence)
           setActiveTurnId(null);
@@ -691,7 +693,7 @@ export default function App() {
       if (ctx) {
         backchannelRef.current?.setContext(ctx);
       }
-      backchannelRef.current?.playOnceForTurn(
+      backchannelRef.current?.scheduleOnceForTurn(
         `turn-${turnId}`,
         pickBackchannelKind(sleepyRef.current)
       );
@@ -789,7 +791,7 @@ export default function App() {
       <section className="relative z-10 flex min-h-0 w-full flex-1 flex-col bg-zinc-950/45 backdrop-blur-2xl md:h-full md:w-[440px] md:max-w-[45vw] md:flex-none">
         <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
-            <h1 className="text-base font-semibold tracking-tight text-zinc-100">
+            <h1 className="text-[15px] font-semibold tracking-tight text-zinc-100">
               {companionName}
             </h1>
             <StatusBadges connection={connection} statuses={statuses} />
@@ -798,10 +800,10 @@ export default function App() {
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open settings and memory"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-xs font-medium text-zinc-200 backdrop-blur transition hover:bg-white/[0.12] hover:text-white"
+            title="Settings & Memory"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300 backdrop-blur transition hover:border-white/16 hover:bg-white/[0.1] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
-            <Menu className="h-3.5 w-3.5 text-zinc-300" strokeWidth={1.8} aria-hidden="true" />
-            <span>Settings</span>
+            <Settings className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </header>
 

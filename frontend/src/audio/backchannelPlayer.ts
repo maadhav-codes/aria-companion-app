@@ -1,6 +1,7 @@
 export type BackchannelKind = 'mm' | 'hmm' | 'soft_laugh' | 'sigh';
 
 export const BACKCHANNEL_VOLUME = 0.22; // Well below TTS (1.0)
+export const BACKCHANNEL_DELAY_MS = 850; // Skip cue completely on fast replies (<850ms)
 export const BACKCHANNEL_KINDS: readonly BackchannelKind[] = ['mm', 'hmm', 'soft_laugh', 'sigh'];
 export const BACKCHANNEL_URLS: Record<BackchannelKind, string> = {
   mm: '/audio/backchannel/mm.wav',
@@ -26,6 +27,7 @@ export class BackchannelPlayer {
   private rawPrefetchStarted = false;
   private preloadStarted = false;
   private lastPlayedTurnKey: string | null = null;
+  private pendingTimer: number | null = null;
   private volume: number;
 
   constructor(volume: number = BACKCHANNEL_VOLUME) {
@@ -107,17 +109,45 @@ export class BackchannelPlayer {
   }
 
   public stop(): void {
+    if (this.pendingTimer !== null) {
+      window.clearTimeout(this.pendingTimer);
+      this.pendingTimer = null;
+    }
     const gain = this.activeGain;
     const ctx = this.ctx;
-    if (gain && ctx) {
+    const nodes = this.activeNodes;
+    this.activeNodes = [];
+    this.activeGain = null;
+
+    if (gain && ctx && ctx.state !== 'closed') {
       try {
-        gain.gain.cancelScheduledValues(ctx.currentTime);
-        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        const now = ctx.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+        gain.gain.linearRampToValueAtTime(0.0001, now + 0.04);
       } catch {
         // ignore closed context
       }
+      window.setTimeout(() => {
+        for (const node of nodes) {
+          if ('stop' in node && typeof (node as OscillatorNode).stop === 'function') {
+            try {
+              (node as OscillatorNode).stop();
+            } catch {
+              // already stopped
+            }
+          }
+          try {
+            node.disconnect();
+          } catch {
+            // already disconnected
+          }
+        }
+      }, 45);
+      return;
     }
-    for (const node of this.activeNodes) {
+
+    for (const node of nodes) {
       if ('stop' in node && typeof (node as OscillatorNode).stop === 'function') {
         try {
           (node as OscillatorNode).stop();
@@ -131,8 +161,24 @@ export class BackchannelPlayer {
         // already disconnected
       }
     }
-    this.activeNodes = [];
-    this.activeGain = null;
+  }
+
+  /**
+   * Schedules a backchannel cue after `delayMs` so fast replies (<850ms) never
+   * trigger a cue that immediately gets cut off by real TTS speech.
+   */
+  public scheduleOnceForTurn(
+    turnKey: string,
+    kind: BackchannelKind = 'mm',
+    delayMs: number = BACKCHANNEL_DELAY_MS
+  ): void {
+    if (!this.canPlayForTurn(turnKey)) return;
+    if (typeof window === 'undefined') return;
+    this.stop();
+    this.pendingTimer = window.setTimeout(() => {
+      this.pendingTimer = null;
+      this.playOnceForTurn(turnKey, kind);
+    }, delayMs);
   }
 
   public playOnceForTurn(turnKey: string, kind: BackchannelKind = 'mm'): boolean {
