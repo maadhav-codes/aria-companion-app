@@ -12,10 +12,55 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.config import AppConfig
 from backend.db import Database, now_ms
-from backend.prompt_builder import current_day_key, estimate_tokens
+from backend.prompt_builder import PromptBudgetError, PromptBuilder, current_day_key, estimate_tokens
 from backend.schemas import ComponentStatus
 
 router = APIRouter(prefix="/api")
+
+KOKORO_VOICES: tuple[dict[str, str], ...] = (
+    {"id": "af_heart", "label": "Heart (US · warm)", "accent": "en-us"},
+    {"id": "af_bella", "label": "Bella (US · bright)", "accent": "en-us"},
+    {"id": "af_sarah", "label": "Sarah (US · calm)", "accent": "en-us"},
+    {"id": "af_sky", "label": "Sky (US · airy)", "accent": "en-us"},
+    {"id": "af_nicole", "label": "Nicole (US · soft)", "accent": "en-us"},
+    {"id": "af_nova", "label": "Nova (US · clear)", "accent": "en-us"},
+    {"id": "bf_emma", "label": "Emma (UK · gentle)", "accent": "en-gb"},
+    {"id": "bf_isabella", "label": "Isabella (UK · crisp)", "accent": "en-gb"},
+)
+KOKORO_VOICE_IDS = {v["id"] for v in KOKORO_VOICES}
+VALID_SCENE_OVERRIDES = ("auto", "morning", "afternoon", "evening", "night")
+
+
+def apply_settings_to_config(cfg: AppConfig, overrides: dict[str, Any]) -> None:
+    """Apply persisted persona/voice overrides in-place so workers & builders see them live."""
+    companion_name = overrides.get("companion_name")
+    if isinstance(companion_name, str) and companion_name.strip():
+        cfg.persona.companion_name = companion_name.strip()
+    user_name = overrides.get("user_name")
+    if isinstance(user_name, str) and user_name.strip():
+        cfg.persona.user_name = user_name.strip()
+    personality_traits = overrides.get("personality_traits")
+    if isinstance(personality_traits, str) and personality_traits.strip():
+        cfg.persona.personality_traits = personality_traits.strip()
+    tts_voice = overrides.get("tts_voice")
+    if isinstance(tts_voice, str) and tts_voice.strip():
+        cfg.tts.voice = tts_voice.strip()
+
+
+def _serialize_settings(cfg: AppConfig, overrides: dict[str, Any]) -> dict[str, Any]:
+    raw_scene = overrides.get("scene_override")
+    scene_override = raw_scene if raw_scene in VALID_SCENE_OVERRIDES else "auto"
+    voices = list(KOKORO_VOICES)
+    if cfg.tts.voice not in KOKORO_VOICE_IDS:
+        voices.insert(0, {"id": cfg.tts.voice, "label": f"{cfg.tts.voice} (custom)", "accent": "custom"})
+    return {
+        "companion_name": cfg.persona.companion_name,
+        "user_name": cfg.persona.user_name,
+        "personality_traits": cfg.persona.personality_traits,
+        "tts_voice": cfg.tts.voice,
+        "scene_override": scene_override,
+        "available_voices": voices,
+    }
 
 
 def estimate_fact_tokens(facts: list[dict[str, Any]]) -> int:
@@ -73,6 +118,15 @@ class FactUpdateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     fact: str = Field(min_length=1)
     sort_order: int = 0
+
+
+class SettingsUpdateBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    companion_name: str = Field(min_length=1, max_length=40)
+    user_name: str = Field(min_length=1, max_length=40)
+    personality_traits: str = Field(min_length=1, max_length=240)
+    tts_voice: str = Field(min_length=1, max_length=64)
+    scene_override: str | None = None
 
 
 def _get_db(request: Request) -> Database:
@@ -213,6 +267,70 @@ async def get_proactive_settings(request: Request) -> dict[str, Any]:
         "used_today": db.get_proactive_types_for_day(day_key),
         "day_key": day_key,
     }
+
+
+@router.get("/settings")
+async def get_settings(request: Request) -> dict[str, Any]:
+    db = _get_db(request)
+    cfg = _get_config(request)
+    return _serialize_settings(cfg, db.get_settings_overrides())
+
+
+@router.put("/settings")
+async def update_settings(body: SettingsUpdateBody, request: Request) -> Any:
+    db = _get_db(request)
+    cfg = _get_config(request)
+
+    companion_name = body.companion_name.strip()
+    user_name = body.user_name.strip()
+    personality_traits = body.personality_traits.strip()
+    tts_voice = body.tts_voice.strip()
+    if not companion_name or not user_name or not personality_traits or not tts_voice:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "validation_error",
+            "Name, traits, and voice fields must not be empty.",
+        )
+
+    if tts_voice not in KOKORO_VOICE_IDS and tts_voice != cfg.tts.voice:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "validation_error",
+            f"Unsupported Kokoro voice: '{tts_voice}'.",
+        )
+
+    existing = db.get_settings_overrides()
+    scene_override = existing.get("scene_override", "auto")
+    if body.scene_override is not None:
+        if body.scene_override not in VALID_SCENE_OVERRIDES:
+            return error_response(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "validation_error",
+                f"Invalid scene override: '{body.scene_override}'.",
+            )
+        scene_override = body.scene_override
+
+    candidate_cfg = cfg.model_copy(deep=True)
+    new_overrides = {
+        "companion_name": companion_name,
+        "user_name": user_name,
+        "personality_traits": personality_traits,
+        "tts_voice": tts_voice,
+        "scene_override": scene_override,
+    }
+    apply_settings_to_config(candidate_cfg, new_overrides)
+    try:
+        PromptBuilder(candidate_cfg).validate_startup_budget("text2text")
+    except PromptBudgetError as exc:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "validation_error",
+            str(exc),
+        )
+
+    db.save_settings_overrides(new_overrides)
+    apply_settings_to_config(cfg, new_overrides)
+    return _serialize_settings(cfg, new_overrides)
 
 
 @router.get("/summaries")

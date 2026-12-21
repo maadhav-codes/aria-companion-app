@@ -21,7 +21,11 @@ from backend.db import Database
 from backend.ollama_client import OllamaClient
 from backend.platform_check import assert_arm64
 from backend.prompt_builder import PromptBudgetError, PromptBuilder
-from backend.routes.api import error_response, register_exception_handlers
+from backend.routes.api import (
+    apply_settings_to_config,
+    error_response,
+    register_exception_handlers,
+)
 from backend.routes.api import router as api_router
 from backend.workers.stt_worker import SttWorker
 from backend.workers.tts_worker import TtsWorker
@@ -129,6 +133,14 @@ def create_app(
         assert_arm64()
         Path(cfg.paths.data_dir).mkdir(parents=True, exist_ok=True)
         db.connect()
+        saved_settings = db.get_settings_overrides()
+        if saved_settings:
+            apply_settings_to_config(cfg, saved_settings)
+            logger.info(
+                "Applied persisted settings (companion=%r, voice=%r)",
+                cfg.persona.companion_name,
+                cfg.tts.voice,
+            )
         try:
             base_tokens = prompt_builder.validate_startup_budget("text2text")
             logger.info(

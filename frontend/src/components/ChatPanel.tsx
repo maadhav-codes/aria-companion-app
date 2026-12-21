@@ -12,6 +12,7 @@ export interface ChatMessage {
 }
 
 interface ChatPanelProps {
+  companionName?: string;
   mode: InteractionMode;
   onModeChange: (mode: InteractionMode) => void;
   statuses: ComponentStatuses;
@@ -46,6 +47,7 @@ function isModeDisabled(mode: InteractionMode, statuses: ComponentStatuses): boo
 }
 
 export function ChatPanel({
+  companionName = 'Aria',
   mode,
   onModeChange,
   statuses,
@@ -91,9 +93,9 @@ export function ChatPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Mode selector */}
-      <div className="border-b border-zinc-800/80 px-4 py-2.5">
+      <div className="border-b border-white/10 px-4 py-2.5">
         <div
-          className="grid grid-cols-3 gap-1.5 rounded-lg bg-zinc-900 p-1"
+          className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-zinc-950/35 p-1 backdrop-blur-md"
           role="group"
           aria-label="Interaction mode"
         >
@@ -108,10 +110,10 @@ export function ChatPanel({
                 aria-pressed={selected}
                 title={disabled ? `${m.label} unavailable (component error)` : m.hint}
                 onClick={() => onModeChange(m.id)}
-                className={`rounded-md px-2 py-1.5 text-xs font-medium transition ${
+                className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
                   selected
-                    ? 'bg-indigo-500/90 text-white shadow-sm'
-                    : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+                    ? 'bg-indigo-500/85 text-white shadow-sm'
+                    : 'text-zinc-300/80 hover:bg-white/[0.08] hover:text-white'
                 } disabled:cursor-not-allowed disabled:opacity-40`}
               >
                 {m.label}
@@ -157,11 +159,11 @@ export function ChatPanel({
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <div className="max-w-xs rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-              <p className="text-sm font-medium text-zinc-100">Meet Aria</p>
-              <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+            <div className="max-w-xs rounded-2xl border border-white/10 bg-zinc-950/35 p-5 backdrop-blur-md">
+              <p className="text-sm font-medium text-zinc-100">Meet {companionName}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-300/85">
                 Your local-first companion running right on this Mac. Send a message below to start
-                chatting, or open Facts to share a few things you want her to remember.
+                chatting, or open Settings to manage preferences and saved memories.
               </p>
             </div>
           </div>
@@ -171,10 +173,10 @@ export function ChatPanel({
             return (
               <div key={msg.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed backdrop-blur-md ${
                     isUser
-                      ? 'bg-indigo-600 text-white'
-                      : 'border border-zinc-800 bg-zinc-900 text-zinc-100'
+                      ? 'bg-indigo-500/85 text-white shadow-sm'
+                      : 'border border-white/10 bg-zinc-950/40 text-zinc-100'
                   }`}
                 >
                   {!isUser && (msg.emotion || msg.isGreeting) && (
@@ -204,13 +206,13 @@ export function ChatPanel({
       </div>
 
       {/* Composer */}
-      <form onSubmit={handleSubmit} className="border-t border-zinc-800/80 p-3">
+      <form onSubmit={handleSubmit} className="border-t border-white/10 p-3">
         {mode === 'speech2speech' ? (
           <div className="space-y-2">
             {/* VAD vs Push-to-Talk toggle */}
             <div className="flex items-center justify-between gap-2 text-xs">
               <div
-                className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5"
+                className="inline-flex rounded-lg border border-white/10 bg-zinc-950/35 p-0.5 backdrop-blur-md"
                 role="group"
                 aria-label="Voice input mode"
               >
@@ -248,7 +250,7 @@ export function ChatPanel({
 
             <div className="flex items-center gap-2">
               {voiceInputMode === 'vad' ? (
-                <div className="flex h-[44px] flex-1 items-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3.5 text-xs text-zinc-300">
+                <div className="flex h-[44px] flex-1 items-center gap-2.5 rounded-xl border border-white/10 bg-zinc-950/35 px-3.5 text-xs text-zinc-200 backdrop-blur-md">
                   <span
                     className={`h-2 w-2 rounded-full ${
                       vadActive ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'
@@ -313,10 +315,10 @@ export function ChatPanel({
                   ? 'Connecting to server...'
                   : currentModeDisabled
                     ? 'Selected mode unavailable due to component error'
-                    : 'Message Aria...'
+                    : `Message ${companionName}...`
               }
               disabled={!connected || currentModeDisabled}
-              className="min-h-[44px] flex-1 resize-none rounded-xl border border-zinc-700/80 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[44px] flex-1 resize-none rounded-xl border border-white/12 bg-zinc-950/40 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400/80 backdrop-blur-md focus:border-indigo-400/80 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
             {busy ? (
               <button

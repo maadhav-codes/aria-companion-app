@@ -165,3 +165,59 @@ def test_summaries_endpoint_and_export(tmp_path: Path) -> None:
         assert len(exp["session_summaries"]) == 1
     finally:
         db.close()
+
+
+def test_settings_get_put_and_validation(tmp_path: Path) -> None:
+    client, db = _make_client(tmp_path)
+    try:
+        r = client.get("/api/settings")
+        assert r.status_code == 200
+        initial = r.json()
+        assert initial["companion_name"] == "Aria"
+        assert initial["user_name"] == "Friend"
+        assert initial["tts_voice"] == "af_heart"
+        assert initial["scene_override"] == "auto"
+        assert any(v["id"] == "af_heart" for v in initial["available_voices"])
+
+        # Update persona, voice, and scene
+        payload = {
+            "companion_name": "Luna",
+            "user_name": "Mayur",
+            "personality_traits": "calm, cozy, empathetic, unhurried, gentle",
+            "tts_voice": "bf_emma",
+            "scene_override": "night",
+        }
+        r = client.put("/api/settings", json=payload)
+        assert r.status_code == 200
+        updated = r.json()
+        assert updated["companion_name"] == "Luna"
+        assert updated["user_name"] == "Mayur"
+        assert updated["tts_voice"] == "bf_emma"
+        assert updated["scene_override"] == "night"
+
+        # Persisted in SQLite and applied live to app.state.config
+        cfg = client.app.state.config
+        assert cfg.persona.companion_name == "Luna"
+        assert cfg.persona.user_name == "Mayur"
+        assert cfg.tts.voice == "bf_emma"
+        assert db.get_settings_overrides()["scene_override"] == "night"
+
+        # Validation: unsupported voice
+        bad_voice = {**payload, "tts_voice": "nonexistent_voice"}
+        r = client.put("/api/settings", json=bad_voice)
+        assert r.status_code == 422
+        assert r.json()["error"]["code"] == "validation_error"
+
+        # Validation: invalid scene override
+        bad_scene = {**payload, "scene_override": "midnight_party"}
+        r = client.put("/api/settings", json=bad_scene)
+        assert r.status_code == 422
+        assert r.json()["error"]["code"] == "validation_error"
+
+        # Validation: whitespace-only name
+        bad_name = {**payload, "companion_name": "   "}
+        r = client.put("/api/settings", json=bad_name)
+        assert r.status_code == 422
+        assert r.json()["error"]["code"] == "validation_error"
+    finally:
+        db.close()

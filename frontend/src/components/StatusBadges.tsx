@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { ComponentStatus } from '../types/ws';
 import type { ConnectionState } from '../lib/wsClient';
 
@@ -12,54 +13,124 @@ interface StatusBadgesProps {
   statuses: ComponentStatuses;
 }
 
+type OverallState = 'ready' | 'loading' | 'error';
+
 const DOT_CLASS: Record<ComponentStatus, string> = {
   loading: 'bg-amber-400 animate-pulse',
   ready: 'bg-emerald-400',
   error: 'bg-rose-500',
 };
 
-const LABEL_CLASS: Record<ComponentStatus, string> = {
-  loading: 'text-amber-300 border-amber-500/30 bg-amber-500/10',
-  ready: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10',
-  error: 'text-rose-300 border-rose-500/30 bg-rose-500/10',
+const OVERALL_DOT_CLASS: Record<OverallState, string> = {
+  ready: 'bg-emerald-400/85',
+  loading: 'bg-amber-400 animate-pulse',
+  error: 'bg-rose-500',
+};
+
+const STATUS_TEXT: Record<ComponentStatus, string> = {
+  loading: 'text-amber-300',
+  ready: 'text-emerald-300',
+  error: 'text-rose-300',
 };
 
 export function StatusBadges({ connection, statuses }: StatusBadgesProps) {
-  const connDot =
-    connection === 'open'
-      ? 'bg-emerald-400'
-      : connection === 'connecting'
-        ? 'bg-amber-400 animate-pulse'
-        : 'bg-zinc-500';
+  const [pinnedOpen, setPinnedOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
-  const items: Array<{ key: keyof ComponentStatuses; label: string }> = [
-    { key: 'ollama', label: 'LLM' },
-    { key: 'stt', label: 'STT' },
-    { key: 'tts', label: 'TTS' },
+  const open = pinnedOpen || hovered;
+
+  const connStatus: ComponentStatus =
+    connection === 'open' ? 'ready' : connection === 'connecting' ? 'loading' : 'error';
+
+  const items: Array<{ key: string; label: string; status: ComponentStatus; text: string }> = [
+    { key: 'ws', label: 'WebSocket', status: connStatus, text: connection },
+    { key: 'ollama', label: 'LLM', status: statuses.ollama, text: statuses.ollama },
+    { key: 'stt', label: 'STT', status: statuses.stt, text: statuses.stt },
+    { key: 'tts', label: 'TTS', status: statuses.tts, text: statuses.tts },
   ];
 
+  const hasError = items.some((i) => i.status === 'error');
+  const hasLoading = items.some((i) => i.status === 'loading');
+  const overall: OverallState = hasError ? 'error' : hasLoading ? 'loading' : 'ready';
+
+  const overallLabel =
+    overall === 'error'
+      ? 'Service issue'
+      : overall === 'loading'
+        ? 'Starting'
+        : 'All systems ready';
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setPinnedOpen(false);
+        setHovered(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPinnedOpen(false);
+        setHovered(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
   return (
-    <div className="flex flex-wrap items-center gap-1.5" aria-label="Service status">
-      <span
-        className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300"
-        title={`WebSocket: ${connection}`}
+    <div
+      ref={rootRef}
+      className="relative inline-flex items-center"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <button
+        type="button"
+        onClick={() => setPinnedOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={`Service status: ${overallLabel}`}
+        title={`${overallLabel} — click for details`}
+        className="inline-flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-white/10 hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
       >
-        <span className={`h-1.5 w-1.5 rounded-full ${connDot}`} aria-hidden="true" />
-        WS
-      </span>
-      {items.map(({ key, label }) => {
-        const status = statuses[key];
-        return (
-          <span
-            key={key}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] ${LABEL_CLASS[status]}`}
-            title={`${label}: ${status}`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${DOT_CLASS[status]}`} aria-hidden="true" />
-            {label}
+        <span
+          className={`h-2 w-2 rounded-full ring-2 ring-white/10 ${OVERALL_DOT_CLASS[overall]}`}
+          aria-hidden="true"
+        />
+        {overall !== 'ready' && (
+          <span className={overall === 'error' ? 'text-rose-300' : 'text-amber-200/90'}>
+            {overall === 'error' ? 'Issue' : 'Starting…'}
           </span>
-        );
-      })}
+        )}
+      </button>
+
+      {open && (
+        <div
+          role="region"
+          aria-label="Service status details"
+          className="absolute top-full left-0 z-30 mt-2 w-44 rounded-xl border border-white/12 bg-zinc-950/85 p-2.5 text-xs shadow-2xl backdrop-blur-xl"
+        >
+          <ul className="space-y-1.5">
+            {items.map((item) => (
+              <li key={item.key} className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-zinc-300">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${DOT_CLASS[item.status]}`}
+                    aria-hidden="true"
+                  />
+                  {item.label}
+                </span>
+                <span className={`capitalize ${STATUS_TEXT[item.status]}`}>{item.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

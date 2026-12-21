@@ -13,6 +13,7 @@ from typing import Any
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 _MIGRATION_RE = re.compile(r"^(\d+)_.*\.sql$")
 LAST_SEEN_KEY = "last_seen_at"
+SETTINGS_KEY = "user_settings"
 
 
 def now_ms() -> int:
@@ -284,6 +285,19 @@ class Database:
         ts = now_ms() if ts_ms is None else ts_ms
         self.set_state(LAST_SEEN_KEY, str(ts))
         return ts
+
+    def get_settings_overrides(self) -> dict[str, Any]:
+        raw = self.get_state(SETTINGS_KEY)
+        if not raw:
+            return {}
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+
+    def save_settings_overrides(self, data: dict[str, Any]) -> None:
+        self.set_state(SETTINGS_KEY, json.dumps(data))
 
     # --- Companion state (familiarity counters) ---
 

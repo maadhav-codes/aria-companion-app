@@ -20,7 +20,12 @@ import {
   type SceneOverride,
 } from './lib/timeOfDay';
 import { AriaWsClient, type ConnectionState } from './lib/wsClient';
-import type { InteractionMode, ProactiveSettingsResponse, ServerMessage } from './types/ws';
+import type {
+  AppSettingsResponse,
+  InteractionMode,
+  ProactiveSettingsResponse,
+  ServerMessage,
+} from './types/ws';
 
 export default function App() {
   const [connection, setConnection] = useState<ConnectionState>('connecting');
@@ -38,6 +43,7 @@ export default function App() {
   const [activeTurnId, setActiveTurnId] = useState<number | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [companionName, setCompanionName] = useState('Aria');
   const [proactiveEnabled, setProactiveEnabled] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem('aria_proactive_enabled');
@@ -209,6 +215,16 @@ export default function App() {
       })
       .catch(() => {
         // Keep local defaults if endpoint unreachable at startup.
+      });
+    void fetch('/api/settings')
+      .then((res) => (res.ok ? (res.json() as Promise<AppSettingsResponse>) : null))
+      .then((data) => {
+        if (!data || cancelled) return;
+        setCompanionName(data.companion_name);
+        setSceneOverride(data.scene_override);
+      })
+      .catch(() => {
+        // Keep local defaults if settings endpoint is unreachable at startup.
       });
     return () => {
       cancelled = true;
@@ -661,111 +677,76 @@ export default function App() {
   };
 
   return (
-    <main className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
-      {/* Left pane: Live2D Hiyori viewport */}
-      <section
-        className={`relative hidden flex-1 overflow-hidden border-r border-zinc-800/80 transition-colors duration-700 md:flex ${TIME_OF_DAY_BACKGROUND[activeScene]}`}
-        aria-label="Avatar viewport"
-        data-time-of-day={activeScene}
-      >
-        {/* Stacked room scene layers for smooth crossfade without reloading Live2D */}
+    <main
+      className={`relative flex h-screen w-screen flex-col overflow-hidden text-zinc-100 transition-colors duration-700 md:flex-row ${TIME_OF_DAY_BACKGROUND[activeScene]}`}
+      data-time-of-day={activeScene}
+    >
+      {/* Full-bleed room scene layers behind both panes for cohesive glass blending */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
         {SCENE_LIST.map((scene) => (
           <img
             key={scene}
             src={SCENE_IMAGE_URL[scene]}
             alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-700"
+            className="h-full w-full object-cover transition-opacity duration-700 absolute inset-0"
             style={{ opacity: activeScene === scene ? 0.92 : 0 }}
           />
         ))}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-zinc-950/60 via-transparent to-zinc-950/35" />
+        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/60 via-transparent to-zinc-950/35" />
+      </div>
 
-        <div className="absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2">
+      {/* Live2D Hiyori viewport: compact header below md, left pane at md+ */}
+      <section
+        className="relative z-10 flex h-[32vh] max-h-[260px] min-h-[180px] w-full shrink-0 overflow-hidden border-b border-white/10 md:h-full md:max-h-none md:min-h-0 md:w-auto md:flex-1 md:shrink md:border-r md:border-b-0"
+        aria-label="Avatar viewport"
+      >
+        <div className="absolute top-2.5 left-2.5 z-10 flex items-center md:top-4 md:left-4">
           <span
-            className={`pointer-events-none rounded-full border px-2.5 py-0.5 text-[11px] font-medium backdrop-blur ${TIME_OF_DAY_BADGE[activeScene]}`}
+            className={`pointer-events-none rounded-full border px-2.5 py-0.5 text-[11px] font-medium backdrop-blur-md ${TIME_OF_DAY_BADGE[activeScene]}`}
           >
             {sceneOverride === 'auto' ? formatTimeOfDayBadge(nowDate) : SCENE_LABEL[activeScene]}
           </span>
-          <div
-            className="flex items-center gap-0.5 rounded-full border border-zinc-700/70 bg-zinc-950/65 p-0.5 backdrop-blur"
-            role="group"
-            aria-label="Background scene"
-          >
-            {(['auto', ...SCENE_LIST] as SceneOverride[]).map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => setSceneOverride(opt)}
-                aria-pressed={sceneOverride === opt}
-                className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
-                  sceneOverride === opt
-                    ? 'bg-zinc-100 text-zinc-900'
-                    : 'text-zinc-300 hover:bg-zinc-800/80 hover:text-white'
-                }`}
-              >
-                {SCENE_LABEL[opt]}
-              </button>
-            ))}
-          </div>
         </div>
         <div className="relative z-[1] h-full w-full">
           <AvatarCanvas ref={avatarRef} />
         </div>
       </section>
 
-      {/* Right pane: Chat & Controls */}
-      <section className={`flex h-full w-full flex-col md:w-[440px] md:max-w-[45vw] ${TIME_OF_DAY_BACKGROUND[timeOfDay]} md:bg-none`}>
-        <header className="flex items-center justify-between gap-2 border-b border-zinc-800/80 px-4 py-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-semibold tracking-tight text-zinc-100">Aria</h1>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium backdrop-blur md:hidden ${TIME_OF_DAY_BADGE[timeOfDay]}`}
-              >
-                {formatTimeOfDayBadge(nowDate)}
-              </span>
-            </div>
+      {/* Chat & Controls: glass surface blending over the room scene */}
+      <section className="relative z-10 flex min-h-0 w-full flex-1 flex-col bg-zinc-950/45 backdrop-blur-2xl md:h-full md:w-[440px] md:max-w-[45vw] md:flex-none">
+        <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="text-base font-semibold tracking-tight text-zinc-100">
+              {companionName}
+            </h1>
             <StatusBadges connection={connection} statuses={statuses} />
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setBackchannelEnabled((v) => !v)}
-              aria-pressed={backchannelEnabled}
-              title="Play subtle mm/hmm cues while thinking (never overlaps TTS)"
-              className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
-                backchannelEnabled
-                  ? 'border-sky-500/40 bg-sky-950/40 text-sky-200 hover:bg-sky-900/50'
-                  : 'border-zinc-700/80 bg-zinc-900 text-zinc-400 hover:bg-zinc-800'
-              }`}
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open settings and memory"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-xs font-medium text-zinc-200 backdrop-blur transition hover:bg-white/[0.12] hover:text-white"
+          >
+            <svg
+              className="h-3.5 w-3.5 text-zinc-300"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
-              Cues: {backchannelEnabled ? 'On' : 'Off'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setProactiveEnabled((v) => !v)}
-              aria-pressed={proactiveEnabled}
-              title={`Proactive check-ins after ${proactiveIdleMinutes} min idle`}
-              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                proactiveEnabled
-                  ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200 hover:bg-emerald-900/50'
-                  : 'border-zinc-700/80 bg-zinc-900 text-zinc-400 hover:bg-zinc-800'
-              }`}
-            >
-              Proactive: {proactiveEnabled ? 'On' : 'Off'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="shrink-0 rounded-lg border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
-            >
-              Facts
-            </button>
-          </div>
+              <line x1="4" y1="6" x2="20" y2="6" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="18" x2="20" y2="18" />
+            </svg>
+            <span>Settings</span>
+          </button>
         </header>
 
         <ChatPanel
+          companionName={companionName}
           mode={mode}
           onModeChange={(next) => {
             setMode(next);
@@ -796,6 +777,14 @@ export default function App() {
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         onHistoryCleared={() => setMessages([])}
+        backchannelEnabled={backchannelEnabled}
+        onToggleBackchannel={() => setBackchannelEnabled((v) => !v)}
+        proactiveEnabled={proactiveEnabled}
+        onToggleProactive={() => setProactiveEnabled((v) => !v)}
+        proactiveIdleMinutes={proactiveIdleMinutes}
+        sceneOverride={sceneOverride}
+        onSceneOverrideChange={setSceneOverride}
+        onCompanionNameChange={setCompanionName}
       />
     </main>
   );

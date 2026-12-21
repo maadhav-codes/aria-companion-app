@@ -101,3 +101,26 @@ export interface ProactiveSettingsResponse {
   used_today: string[];
   day_key: string;
 }
+
+export interface KokoroVoiceOption {
+  id: string;
+  label: string;
+  accent: string;
+}
+
+export interface AppSettingsResponse {
+  companion_name: string;
+  user_name: string;
+  personality_traits: string;
+  tts_voice: string;
+  scene_override: 'auto' | 'morning' | 'afternoon' | 'evening' | 'night';
+  available_voices: KokoroVoiceOption[];
+}
+
+export interface AppSettingsUpdatePayload {
+  companion_name: string;
+  user_name: string;
+  personality_traits: string;
+  tts_voice: string;
+  scene_override: 'auto' | 'morning' | 'afternoon' | 'evening' | 'night';
+}

@@ -1,10 +1,58 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import type { Fact, FactsResponse, SessionSummary, SummariesResponse } from '../types/ws';
+import { SCENE_LABEL, SCENE_LIST, type SceneOverride } from '../lib/timeOfDay';
+import type {
+  AppSettingsResponse,
+  Fact,
+  FactsResponse,
+  KokoroVoiceOption,
+  SessionSummary,
+  SummariesResponse,
+} from '../types/ws';
+
+const PERSONA_PRESETS: Array<{ id: string; label: string; traits: string }> = [
+  {
+    id: 'default',
+    label: 'Warm & playful',
+    traits: 'warm, witty, attentive, playful, grounded',
+  },
+  {
+    id: 'study',
+    label: 'Study buddy',
+    traits: 'focused, encouraging, calm, clear, supportive',
+  },
+  {
+    id: 'sarcastic',
+    label: 'Sarcastic best friend',
+    traits: 'dry-witted, teasing, loyal, sharp, candid',
+  },
+  {
+    id: 'chill',
+    label: 'Chill late-night listener',
+    traits: 'calm, cozy, empathetic, unhurried, gentle',
+  },
+];
+
+const FALLBACK_VOICES: KokoroVoiceOption[] = [
+  { id: 'af_heart', label: 'Heart (US · warm)', accent: 'en-us' },
+  { id: 'af_bella', label: 'Bella (US · bright)', accent: 'en-us' },
+  { id: 'af_sarah', label: 'Sarah (US · calm)', accent: 'en-us' },
+  { id: 'af_sky', label: 'Sky (US · airy)', accent: 'en-us' },
+  { id: 'bf_emma', label: 'Emma (UK · gentle)', accent: 'en-gb' },
+  { id: 'bf_isabella', label: 'Isabella (UK · crisp)', accent: 'en-gb' },
+];
 
 interface FactsDrawerProps {
   open: boolean;
   onClose: () => void;
   onHistoryCleared: () => void;
+  backchannelEnabled: boolean;
+  onToggleBackchannel: () => void;
+  proactiveEnabled: boolean;
+  onToggleProactive: () => void;
+  proactiveIdleMinutes: number;
+  sceneOverride: SceneOverride;
+  onSceneOverrideChange: (scene: SceneOverride) => void;
+  onCompanionNameChange: (name: string) => void;
 }
 
 function estimateFactListTokens(facts: Fact[]): number {
@@ -37,7 +85,19 @@ async function readApiError(res: Response): Promise<string> {
   }
 }
 
-export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProps) {
+export function FactsDrawer({
+  open,
+  onClose,
+  onHistoryCleared,
+  backchannelEnabled,
+  onToggleBackchannel,
+  proactiveEnabled,
+  onToggleProactive,
+  proactiveIdleMinutes,
+  sceneOverride,
+  onSceneOverrideChange,
+  onCompanionNameChange,
+}: FactsDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [facts, setFacts] = useState<Fact[]>([]);
   const [summaries, setSummaries] = useState<SessionSummary[]>([]);
@@ -49,6 +109,36 @@ export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProp
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [companionName, setCompanionName] = useState('Aria');
+  const [userName, setUserName] = useState('Friend');
+  const [personalityTraits, setPersonalityTraits] = useState(
+    'warm, witty, attentive, playful, grounded'
+  );
+  const [ttsVoice, setTtsVoice] = useState('af_heart');
+  const [availableVoices, setAvailableVoices] = useState<KokoroVoiceOption[]>(FALLBACK_VOICES);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+
+  const loadSettings = useCallback(async () => {
+    setSettingsError(null);
+    try {
+      const res = await fetch('/api/settings');
+      if (!res.ok) return;
+      const data = (await res.json()) as AppSettingsResponse;
+      setCompanionName(data.companion_name);
+      setUserName(data.user_name);
+      setPersonalityTraits(data.personality_traits);
+      setTtsVoice(data.tts_voice);
+      if (data.available_voices.length > 0) {
+        setAvailableVoices(data.available_voices);
+      }
+      onCompanionNameChange(data.companion_name);
+    } catch {
+      // Keep local defaults if settings endpoint is temporarily unreachable.
+    }
+  }, [onCompanionNameChange]);
 
   const loadFacts = useCallback(async () => {
     setError(null);
@@ -77,11 +167,48 @@ export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProp
       if (!dialog.open) {
         dialog.showModal();
       }
+      void loadSettings();
       void loadFacts();
     } else if (dialog.open) {
       dialog.close();
     }
-  }, [open, loadFacts]);
+  }, [open, loadFacts, loadSettings]);
+
+  const handleSaveSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    setSettingsSaving(true);
+    setSettingsError(null);
+    setSettingsNotice(null);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companion_name: companionName.trim(),
+          user_name: userName.trim(),
+          personality_traits: personalityTraits.trim(),
+          tts_voice: ttsVoice,
+          scene_override: sceneOverride,
+        }),
+      });
+      if (!res.ok) {
+        setSettingsError(await readApiError(res));
+        return;
+      }
+      const data = (await res.json()) as AppSettingsResponse;
+      setCompanionName(data.companion_name);
+      setUserName(data.user_name);
+      setPersonalityTraits(data.personality_traits);
+      setTtsVoice(data.tts_voice);
+      onCompanionNameChange(data.companion_name);
+      onSceneOverrideChange(data.scene_override);
+      setSettingsNotice('Saved — takes effect on next reply.');
+    } catch {
+      setSettingsError('Could not save settings.');
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
 
   // Fallback light-dismiss for browsers without native <dialog closedby="any"> support
   useEffect(() => {
@@ -271,26 +398,233 @@ export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProp
       onClose={() => {
         if (open) onClose();
       }}
-      className="facts-drawer m-0 ml-auto h-dvh max-h-dvh w-full max-w-md border-l border-zinc-800 bg-zinc-950 p-0 text-zinc-100 shadow-2xl"
+      className="facts-drawer m-0 ml-auto h-dvh max-h-dvh w-full max-w-md border-l border-white/10 bg-zinc-950/85 p-0 text-zinc-100 shadow-2xl backdrop-blur-xl"
     >
       <div className="flex h-full flex-col">
         {/* Header */}
-        <header className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+        <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <h1 id="facts-drawer-title" className="text-base font-semibold">
-            Facts &amp; Memory
+            Settings &amp; Memory
           </h1>
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
-            className="rounded-lg px-2 py-1 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-            aria-label="Close facts drawer"
+            className="rounded-lg px-2 py-1 text-sm text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+            aria-label="Close settings drawer"
           >
             ✕
           </button>
         </header>
 
+        {/* Scrollable body: persona/voice + preferences + facts */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Persona & Voice */}
+        <form
+          onSubmit={(e) => void handleSaveSettings(e)}
+          aria-label="Persona and voice settings"
+          className="space-y-3 border-b border-white/10 px-5 py-4"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              Persona &amp; Voice
+            </p>
+            <button
+              type="submit"
+              disabled={
+                settingsSaving ||
+                !companionName.trim() ||
+                !userName.trim() ||
+                !personalityTraits.trim()
+              }
+              className="rounded-lg bg-indigo-500/90 px-3 py-1 text-xs font-medium text-white transition hover:bg-indigo-400 disabled:opacity-40"
+            >
+              {settingsSaving ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+
+          {/* One-click presets */}
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Persona presets">
+            {PERSONA_PRESETS.map((preset) => {
+              const active =
+                personalityTraits.trim().toLowerCase() === preset.traits.toLowerCase();
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setPersonalityTraits(preset.traits);
+                    setSettingsNotice(null);
+                  }}
+                  aria-pressed={active}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                    active
+                      ? 'border-indigo-400/60 bg-indigo-500/25 text-indigo-100'
+                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.1] hover:text-white'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="block space-y-1">
+              <span className="text-[11px] text-zinc-400">Companion name</span>
+              <input
+                type="text"
+                maxLength={40}
+                value={companionName}
+                onChange={(e) => {
+                  setCompanionName(e.target.value);
+                  setSettingsNotice(null);
+                }}
+                className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-indigo-400/80 focus:outline-none"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] text-zinc-400">Your name</span>
+              <input
+                type="text"
+                maxLength={40}
+                value={userName}
+                onChange={(e) => {
+                  setUserName(e.target.value);
+                  setSettingsNotice(null);
+                }}
+                className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-indigo-400/80 focus:outline-none"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span className="text-[11px] text-zinc-400">Personality traits</span>
+            <textarea
+              rows={2}
+              maxLength={240}
+              value={personalityTraits}
+              onChange={(e) => {
+                setPersonalityTraits(e.target.value);
+                setSettingsNotice(null);
+              }}
+              className="w-full resize-none rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-indigo-400/80 focus:outline-none"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-[11px] text-zinc-400">Kokoro voice</span>
+            <select
+              value={ttsVoice}
+              onChange={(e) => {
+                setTtsVoice(e.target.value);
+                setSettingsNotice(null);
+              }}
+              className="w-full rounded-lg border border-white/12 bg-zinc-900/90 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-indigo-400/80 focus:outline-none"
+            >
+              {availableVoices.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="space-y-1.5">
+            <span className="block text-[11px] text-zinc-400">Background scene</span>
+            <div
+              className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1"
+              role="group"
+              aria-label="Background scene"
+            >
+              {(['auto', ...SCENE_LIST] as SceneOverride[]).map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => {
+                    onSceneOverrideChange(opt);
+                    setSettingsNotice(null);
+                  }}
+                  aria-pressed={sceneOverride === opt}
+                  className={`flex-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                    sceneOverride === opt
+                      ? 'bg-zinc-100/95 text-zinc-900'
+                      : 'text-zinc-300 hover:bg-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  {SCENE_LABEL[opt]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {settingsError && <p className="text-xs text-rose-400">{settingsError}</p>}
+          {settingsNotice && <p className="text-xs text-emerald-400">{settingsNotice}</p>}
+        </form>
+
+        {/* Preferences */}
+        <section
+          aria-label="Companion preferences"
+          className="space-y-2 border-b border-white/10 px-5 py-3"
+        >
+          <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+            Companion
+          </p>
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-zinc-100">Thinking cues</p>
+              <p className="text-[11px] text-zinc-400">
+                Subtle mm/hmm sounds while thinking (never overlaps voice)
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={backchannelEnabled}
+              onClick={onToggleBackchannel}
+              className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
+                backchannelEnabled
+                  ? 'border-sky-400/50 bg-sky-500/70'
+                  : 'border-white/15 bg-zinc-800/80'
+              }`}
+              aria-label="Toggle thinking cues"
+            >
+              <span
+                className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                  backchannelEnabled ? 'translate-x-5' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-zinc-100">Proactive check-ins</p>
+              <p className="text-[11px] text-zinc-400">
+                Check in after {proactiveIdleMinutes} min idle
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={proactiveEnabled}
+              onClick={onToggleProactive}
+              className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
+                proactiveEnabled
+                  ? 'border-emerald-400/50 bg-emerald-500/70'
+                  : 'border-white/15 bg-zinc-800/80'
+              }`}
+              aria-label="Toggle proactive check-ins"
+            >
+              <span
+                className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                  proactiveEnabled ? 'translate-x-5' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        </section>
+
         {/* Token budget bar */}
-        <div className="border-b border-zinc-800/80 px-5 py-3">
+        <div className="border-b border-white/10 px-5 py-3">
           <p className="mb-2 text-[11px] text-zinc-400">
             Aria automatically extracts facts and session summaries in the background when idle.
           </p>
@@ -355,7 +689,7 @@ export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProp
         </form>
 
         {/* Facts list */}
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3">
+        <div className="space-y-2 px-5 py-3">
           {facts.length === 0 ? (
             <p className="py-8 text-center text-xs text-zinc-500">
               No saved facts yet. Add facts above so Aria knows them naturally.
@@ -447,6 +781,7 @@ export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProp
               </div>
             ))
           )}
+        </div>
         </div>
 
         {/* Footer actions */}
