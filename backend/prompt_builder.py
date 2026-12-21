@@ -21,6 +21,7 @@ SYSTEM_PROMPT_TEMPLATE = (
     "You are {{COMPANION_NAME}}, a warm, playful companion chatting with {{USER_NAME}}.\n"
     "Personality: {{PERSONALITY_TRAITS}}. You are not an assistant, you are company.\n"
     "Current local date/time: {{DATETIME}}. Use it naturally, never recite it unprompted.\n"
+    "{{TIME_OF_DAY_BLOCK}}"
     "{{FAMILIARITY_BLOCK}}"
     "\n"
     "Rules:\n"
@@ -37,6 +38,7 @@ SYSTEM_PROMPT_TEMPLATE = (
 
 GREETING_TEMPLATE = """[Ephemeral instruction for this turn only]
 {{USER_NAME}} just opened the app {{AWAY_BUCKET}} ({{TIME_OF_DAY}}).
+{{GREETING_STYLE}}
 Give a short, warm, natural greeting, 1-2 sentences, welcoming them back.
 Do not mention exact hours away. Do not guess what they were doing."""
 
@@ -47,20 +49,29 @@ MODE_RULES_TEXT = "Keep replies concise. Light markdown allowed, no long lists u
 
 InteractionMode = Literal["text2text", "text2speech", "speech2speech"]
 FamiliarityTier = Literal["new", "familiar", "close"]
+TimeOfDay = Literal["morning", "afternoon", "evening", "night"]
+
+TIME_OF_DAY_MOOD_BASELINE: dict[TimeOfDay, str] = {
+    "morning": "Mood: fresh, bright morning energy.",
+    "afternoon": "Mood: steady, upbeat afternoon focus.",
+    "evening": "Mood: warm, relaxed evening unwind.",
+    "night": "Mood: quiet late-night calm.",
+}
+
+SLEEPY_BEHAVIOR_LINE = "After 11pm: cozy, sleepy tone; wind down."
+
+GREETING_STYLE_BY_TOD: dict[TimeOfDay, str] = {
+    "morning": "Start light and upbeat, like a fresh start to the day.",
+    "afternoon": "Keep it easygoing and friendly, like a mid-day check-in.",
+    "evening": "Keep it warm and unhurried, like unwinding after the day.",
+    "night": "Keep it quiet, cozy, and soothing for late hours.",
+}
 
 TONE_GUIDANCE_BY_TIER: dict[FamiliarityTier, str] = {
-    "new": (
-        "Tone: polite, warm, and welcoming. "
-        "Keep boundaries gentle; avoid teasing, sarcasm, or inside jokes."
-    ),
-    "familiar": (
-        "Tone: relaxed, casual, and friendly. "
-        "Use natural everyday warmth and light humor; keep teasing mild."
-    ),
+    "new": "Tone: polite and welcoming; avoid teasing or inside jokes.",
+    "familiar": "Tone: casual and friendly; light humor okay.",
     "close": (
-        "Tone: playful, candid, and close. "
-        "Gentle teasing and banter are welcome; only reference the recent topics listed "
-        "above in the present tense (no 'remember when' stories)."
+        "Tone: playful, candid; gentle teasing okay, present tense only (no 'remember when')."
     ),
 }
 
@@ -89,7 +100,7 @@ def format_local_datetime(dt: datetime | None = None) -> str:
     return now.strftime("%A, %B %d, %Y, %I:%M %p").replace(" 0", " ")
 
 
-def time_of_day_label(dt: datetime | None = None) -> str:
+def time_of_day_label(dt: datetime | None = None) -> TimeOfDay:
     now = dt if dt is not None else datetime.now().astimezone()
     hour = now.hour
     if 5 <= hour < 12:
@@ -99,6 +110,32 @@ def time_of_day_label(dt: datetime | None = None) -> str:
     if 17 <= hour < 22:
         return "evening"
     return "night"
+
+
+def is_sleepy_hour(dt: datetime | None = None) -> bool:
+    """Return True from 11:00 PM through 4:59 AM local time."""
+    now = dt if dt is not None else datetime.now().astimezone()
+    return now.hour >= 23 or now.hour < 5
+
+
+def build_time_of_day_line(dt: datetime | None = None) -> str:
+    """Format mood baseline and optional sleepy-hour guidance for system prompt."""
+    now = dt if dt is not None else datetime.now().astimezone()
+    tod = time_of_day_label(now)
+    baseline = TIME_OF_DAY_MOOD_BASELINE[tod]
+    if is_sleepy_hour(now):
+        return f"{baseline}\n{SLEEPY_BEHAVIOR_LINE}"
+    return baseline
+
+
+def build_greeting_style(dt: datetime | None = None) -> str:
+    """Format time-of-day greeting style, with cozy sleepy tweak after 11pm."""
+    now = dt if dt is not None else datetime.now().astimezone()
+    tod = time_of_day_label(now)
+    style = GREETING_STYLE_BY_TOD[tod]
+    if is_sleepy_hour(now):
+        return f"{style} You're feeling a bit sleepy—keep it soft and brief."
+    return style
 
 
 def away_bucket_label(away_ms: int, now_dt: datetime | None = None) -> str:
@@ -283,6 +320,7 @@ class PromptBuilder:
         """Render system prompt and enforce separate base system + facts budgets."""
         familiarity_line = build_familiarity_line(companion_state, now_dt=now_dt)
         familiarity_block = f"{familiarity_line}\n" if familiarity_line else ""
+        tod_block = f"{build_time_of_day_line(now_dt)}\n"
         base_prompt = render_template(
             SYSTEM_PROMPT_TEMPLATE,
             {
@@ -290,6 +328,7 @@ class PromptBuilder:
                 "USER_NAME": self.config.persona.user_name,
                 "PERSONALITY_TRAITS": self.config.persona.personality_traits,
                 "DATETIME": format_local_datetime(now_dt),
+                "TIME_OF_DAY_BLOCK": tod_block,
                 "FAMILIARITY_BLOCK": familiarity_block,
                 "MODE_RULES": self._mode_rules(mode),
                 "ALLOWED_TAGS": self._allowed_tags_str(),
@@ -312,7 +351,9 @@ class PromptBuilder:
 
     def validate_startup_budget(self, mode: InteractionMode = "text2text") -> int:
         """Fail loud at startup if worst-case base system prompt exceeds max_system_tokens."""
-        worst_case_now = datetime.now().astimezone()
+        worst_case_now = (
+            datetime.now().astimezone().replace(hour=23, minute=30, second=0, microsecond=0)
+        )
         worst_case_state = {
             "first_met_at": int(worst_case_now.timestamp() * 1000) - 365 * 86_400_000,
             "total_sessions": 9999,
@@ -427,22 +468,26 @@ class PromptBuilder:
                 "USER_NAME": self.config.persona.user_name,
                 "AWAY_BUCKET": away_bucket_label(away_ms, now_dt),
                 "TIME_OF_DAY": time_of_day_label(now_dt),
+                "GREETING_STYLE": build_greeting_style(now_dt),
             },
         )
         full_system = f"{system_prompt}\n\n{greeting_instruction}"
         instruction_tokens = estimate_tokens(greeting_instruction)
+        user_trigger = {"role": "user", "content": "(opened app)"}
+        user_trigger_tokens = _message_tokens(user_trigger)
         return BuiltPrompt(
-            messages=[{"role": "system", "content": full_system}],
+            messages=[{"role": "system", "content": full_system}, user_trigger],
             system_tokens=system_tokens + instruction_tokens,
             facts_tokens=facts_result.token_usage,
             facts_included=facts_result.included_count,
             facts_excluded=facts_result.excluded_count,
-            history_tokens=0,
+            history_tokens=user_trigger_tokens,
             pairs_included=0,
             pairs_dropped=0,
             total_estimated_tokens=(
                 system_tokens
                 + instruction_tokens
+                + user_trigger_tokens
                 + facts_result.token_usage
                 + self.template_overhead_reserve
             ),

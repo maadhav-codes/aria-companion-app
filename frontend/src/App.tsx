@@ -7,6 +7,13 @@ import { ChatPanel, type ChatMessage } from './components/ChatPanel';
 import { FactsDrawer } from './components/FactsDrawer';
 import { StatusBadges, type ComponentStatuses } from './components/StatusBadges';
 import { MAGIC_UTTERANCE, UTTERANCE_SAMPLE_RATE, encodeAudioFrame } from './lib/audioFrame';
+import {
+  TIME_OF_DAY_BACKGROUND,
+  TIME_OF_DAY_BADGE,
+  formatTimeOfDayBadge,
+  getTimeOfDay,
+  isSleepyHour,
+} from './lib/timeOfDay';
 import { AriaWsClient, type ConnectionState } from './lib/wsClient';
 import type { InteractionMode, ServerMessage } from './types/ws';
 
@@ -26,6 +33,19 @@ export default function App() {
   const [activeTurnId, setActiveTurnId] = useState<number | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [nowDate, setNowDate] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowDate(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const timeOfDay = getTimeOfDay(nowDate);
+  const sleepy = isSleepyHour(nowDate);
+
+  useEffect(() => {
+    avatarRef.current?.setSleepy(sleepy);
+  }, [sleepy]);
 
   const clientRef = useRef<AriaWsClient | null>(null);
   const avatarRef = useRef<AvatarHandle | null>(null);
@@ -424,17 +444,30 @@ export default function App() {
     <main className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
       {/* Left pane: Live2D Hiyori viewport */}
       <section
-        className="relative hidden flex-1 border-r border-zinc-800/80 bg-gradient-to-b from-zinc-900/40 via-zinc-950 to-zinc-950 md:flex"
+        className={`relative hidden flex-1 border-r border-zinc-800/80 transition-colors duration-700 md:flex ${TIME_OF_DAY_BACKGROUND[timeOfDay]}`}
         aria-label="Avatar viewport"
+        data-time-of-day={timeOfDay}
       >
+        <span
+          className={`pointer-events-none absolute top-4 left-4 z-10 rounded-full border px-2.5 py-0.5 text-[11px] font-medium backdrop-blur ${TIME_OF_DAY_BADGE[timeOfDay]}`}
+        >
+          {formatTimeOfDayBadge(nowDate)}
+        </span>
         <AvatarCanvas ref={avatarRef} />
       </section>
 
       {/* Right pane: Chat & Controls */}
-      <section className="flex h-full w-full flex-col md:w-[440px] md:max-w-[45vw]">
+      <section className={`flex h-full w-full flex-col md:w-[440px] md:max-w-[45vw] ${TIME_OF_DAY_BACKGROUND[timeOfDay]} md:bg-none`}>
         <header className="flex items-center justify-between gap-2 border-b border-zinc-800/80 px-4 py-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-base font-semibold tracking-tight text-zinc-100">Aria</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-base font-semibold tracking-tight text-zinc-100">Aria</h1>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium backdrop-blur md:hidden ${TIME_OF_DAY_BADGE[timeOfDay]}`}
+              >
+                {formatTimeOfDayBadge(nowDate)}
+              </span>
+            </div>
             <StatusBadges connection={connection} statuses={statuses} />
           </div>
           <button

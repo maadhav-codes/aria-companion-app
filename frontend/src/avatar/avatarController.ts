@@ -57,6 +57,7 @@ export class AvatarController {
   private emotionBlend = 0; // 0 = neutral, 1 = activeEmotion
   private lastEmotionChangeMs = 0;
   private neutralResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private sleepy = false;
 
   private thinkingBlend = 0;
   private listeningBlend = 0;
@@ -206,6 +207,10 @@ export class AvatarController {
     this.model.scale.set(scale);
     this.model.anchor.set(0.5, 0.25);
     this.model.position.set(width * 0.5, height * 0.34);
+  }
+
+  public setSleepy(sleepy: boolean): void {
+    this.sleepy = sleepy;
   }
 
   public setState(next: AvatarState): void {
@@ -397,6 +402,11 @@ export class AvatarController {
         if (targetVal === undefined) continue;
         setParamClamped(coreModel, this.bounds, paramId, targetVal, this.emotionBlend);
       }
+    } else if (this.sleepy && this.state === 'idle' && this.emotionBlend < 0.05) {
+      // Subtle drowsier eyelid rest pose after 11pm during calm idle.
+      setParamClamped(coreModel, this.bounds, 'ParamEyeLOpen', 0.78, 0.55);
+      setParamClamped(coreModel, this.bounds, 'ParamEyeROpen', 0.78, 0.55);
+      setParamClamped(coreModel, this.bounds, 'ParamAngleY', -3, 0.35);
     }
 
     // 6. Calibrated RMS mouth flap (only overrides when open or decaying)

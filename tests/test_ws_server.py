@@ -510,6 +510,8 @@ def test_greeting_includes_familiarity_and_tier_tone(tmp_path: Path) -> None:
             ws.send_json({"type": "hello", "sessionId": "sess-greet-tone"})
             _receive_until(ws, "done")
 
+        assert len(captured[-1]["messages"]) == 2
+        assert captured[-1]["messages"][1] == {"role": "user", "content": "(opened app)"}
         greet_system = captured[-1]["messages"][0]["content"]
         assert "known each other 10 days" in greet_system
         assert TONE_GUIDANCE_BY_TIER["familiar"] in greet_system

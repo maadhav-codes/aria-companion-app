@@ -9,14 +9,20 @@ import pytest
 
 from backend.config import load_config
 from backend.prompt_builder import (
+    GREETING_STYLE_BY_TOD,
+    SLEEPY_BEHAVIOR_LINE,
+    TIME_OF_DAY_MOOD_BASELINE,
     TONE_GUIDANCE_BY_TIER,
     PromptBudgetError,
     PromptBuilder,
     away_bucket_label,
     build_facts_block,
     build_familiarity_line,
+    build_greeting_style,
+    build_time_of_day_line,
     estimate_tokens,
     familiarity_tier,
+    is_sleepy_hour,
     render_template,
     time_of_day_label,
 )
@@ -131,8 +137,9 @@ def test_greeting_prompt_is_ephemeral_and_bucketed() -> None:
         away_ms=14 * 3600 * 1000,
         now_dt=now_dt,
     )
-    assert len(built.messages) == 1
+    assert len(built.messages) == 2
     assert built.messages[0]["role"] == "system"
+    assert built.messages[1] == {"role": "user", "content": "(opened app)"}
     content = built.messages[0]["content"]
     assert "[Ephemeral instruction for this turn only]" in content
     assert "since yesterday" in content
@@ -246,3 +253,49 @@ def test_startup_budget_includes_worst_case_familiarity_block() -> None:
     tight_builder = PromptBuilder(cfg)
     with pytest.raises(PromptBudgetError):
         tight_builder.validate_startup_budget("text2text")
+
+
+def test_time_of_day_routine_and_sleepy_behavior() -> None:
+    morning = datetime(2026, 12, 21, 9, 0, tzinfo=UTC)
+    afternoon = datetime(2026, 12, 21, 14, 0, tzinfo=UTC)
+    evening = datetime(2026, 12, 21, 19, 0, tzinfo=UTC)
+    early_night = datetime(2026, 12, 21, 22, 30, tzinfo=UTC)
+    late_night = datetime(2026, 12, 21, 23, 30, tzinfo=UTC)
+    after_midnight = datetime(2026, 12, 22, 2, 15, tzinfo=UTC)
+
+    assert time_of_day_label(morning) == "morning"
+    assert time_of_day_label(afternoon) == "afternoon"
+    assert time_of_day_label(evening) == "evening"
+    assert time_of_day_label(early_night) == "night"
+    assert time_of_day_label(late_night) == "night"
+    assert time_of_day_label(after_midnight) == "night"
+
+    assert is_sleepy_hour(morning) is False
+    assert is_sleepy_hour(early_night) is False
+    assert is_sleepy_hour(late_night) is True
+    assert is_sleepy_hour(after_midnight) is True
+
+    assert build_time_of_day_line(morning) == TIME_OF_DAY_MOOD_BASELINE["morning"]
+    assert SLEEPY_BEHAVIOR_LINE not in build_time_of_day_line(early_night)
+    assert SLEEPY_BEHAVIOR_LINE in build_time_of_day_line(late_night)
+    assert SLEEPY_BEHAVIOR_LINE in build_time_of_day_line(after_midnight)
+
+    assert GREETING_STYLE_BY_TOD["morning"] in build_greeting_style(morning)
+    assert "sleepy" not in build_greeting_style(morning)
+    assert "sleepy" in build_greeting_style(late_night)
+
+    cfg = _cfg()
+    builder = PromptBuilder(cfg)
+    greet_morning = builder.build_greeting_messages(
+        mode="text2text", facts=[], away_ms=10 * 3600 * 1000, now_dt=morning
+    )
+    greet_late = builder.build_greeting_messages(
+        mode="text2text", facts=[], away_ms=10 * 3600 * 1000, now_dt=late_night
+    )
+    assert TIME_OF_DAY_MOOD_BASELINE["morning"] in greet_morning.messages[0]["content"]
+    assert GREETING_STYLE_BY_TOD["morning"] in greet_morning.messages[0]["content"]
+    assert SLEEPY_BEHAVIOR_LINE not in greet_morning.messages[0]["content"]
+
+    assert TIME_OF_DAY_MOOD_BASELINE["night"] in greet_late.messages[0]["content"]
+    assert SLEEPY_BEHAVIOR_LINE in greet_late.messages[0]["content"]
+    assert "sleepy" in greet_late.messages[0]["content"]
