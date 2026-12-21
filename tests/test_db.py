@@ -13,13 +13,13 @@ def test_wal_and_migration_idempotency(tmp_path: Path) -> None:
     db.connect()
     assert db_path.exists()
     assert db.get_journal_mode() == "wal"
-    assert db.get_user_version() == 1
+    assert db.get_user_version() == 2
     db.close()
 
     # Reconnect should be idempotent.
     db2 = Database(db_path)
     db2.connect()
-    assert db2.get_user_version() == 1
+    assert db2.get_user_version() == 2
     db2.close()
 
 
@@ -74,4 +74,69 @@ def test_facts_crud_and_last_seen(tmp_path: Path) -> None:
     ts = db.set_last_seen_at(1734700000000)
     assert ts == 1734700000000
     assert db.get_last_seen_at() == 1734700000000
+    db.close()
+
+
+def test_companion_state_helpers_and_seeding(tmp_path: Path) -> None:
+    db = Database(tmp_path / "companion.sqlite")
+    db.connect()
+
+    # Seed an earlier message so first_met_at inherits it.
+    db.add_message(
+        role="user",
+        content="first hello",
+        session_id="s1",
+        turn_id=1,
+        mode="text2text",
+        created_at=1_700_000_000_000,
+    )
+    db.add_message(
+        role="assistant",
+        content="hi back",
+        session_id="s1",
+        turn_id=1,
+        mode="text2text",
+        created_at=1_700_000_001_000,
+    )
+    db.add_message(
+        role="user",
+        content="second question",
+        session_id="s1",
+        turn_id=2,
+        mode="text2text",
+        created_at=1_700_000_002_000,
+    )
+    db.add_message(
+        role="user",
+        content="other session",
+        session_id="s2",
+        turn_id=1,
+        mode="text2text",
+        created_at=1_700_000_003_000,
+    )
+
+    state = db.get_companion_state()
+    assert state == {
+        "first_met_at": 1_700_000_000_000,
+        "total_sessions": 0,
+        "total_turns": 0,
+        "last_topics": [],
+    }
+
+    assert db.increment_session()["total_sessions"] == 1
+    assert db.increment_turn()["total_turns"] == 1
+    assert db.increment_turn()["total_turns"] == 2
+
+    # Case-insensitive dedup keeps newest occurrence and caps at 5.
+    topics = db.append_topics(["Pasta", "Coffee", "TypeScript"])
+    assert topics == ["Pasta", "Coffee", "TypeScript"]
+    topics = db.append_topics(["pasta", "Hiking", "Jazz", "Rust"])
+    assert topics == ["Coffee", "TypeScript", "pasta", "Hiking", "Jazz", "Rust"][-5:]
+    assert "pasta" in topics
+    assert "Pasta" not in topics
+    assert len(topics) == 5
+
+    # Only user messages for the requested session in chronological order.
+    assert db.get_session_user_messages("s1") == ["first hello", "second question"]
+    assert db.get_session_user_messages("missing") == []
     db.close()

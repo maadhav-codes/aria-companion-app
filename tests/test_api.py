@@ -113,18 +113,27 @@ def test_messages_clear_and_export(tmp_path: Path) -> None:
     try:
         db.add_message(role="user", content="hi", mode="text2text", session_id="s", turn_id=1)
         db.add_fact("Likes jazz")
+        db.increment_session()
+        db.increment_turn()
+        db.append_topics(["jazz", "coffee"])
 
         res = client.get("/api/export")
         assert res.status_code == 200
         data = res.json()
         assert len(data["messages"]) == 1
         assert len(data["facts"]) == 1
+        assert data["companion_state"]["total_sessions"] == 1
+        assert data["companion_state"]["total_turns"] == 1
+        assert data["companion_state"]["last_topics"] == ["jazz", "coffee"]
         assert isinstance(data["exported_at"], int)
 
-        # Clear history keeps facts
+        # Clear history keeps facts and companion_state
         assert client.delete("/api/messages").status_code == 204
         res2 = client.get("/api/export")
         assert res2.json()["messages"] == []
         assert len(res2.json()["facts"]) == 1
+        assert res2.json()["companion_state"]["total_sessions"] == 1
+        assert res2.json()["companion_state"]["total_turns"] == 1
+        assert res2.json()["companion_state"]["last_topics"] == ["jazz", "coffee"]
     finally:
         db.close()

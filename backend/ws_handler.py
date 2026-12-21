@@ -42,6 +42,7 @@ from backend.schemas import (
     decode_audio_frame,
     encode_audio_frame,
 )
+from backend.topic_extractor import extract_topics_from_messages
 from backend.workers.stt_worker import SttEmptyError, SttFailedError, SttWorker
 from backend.workers.tts_worker import TtsError, TtsWorker
 
@@ -202,9 +203,14 @@ class ClientSession:
             self._log(logging.ERROR, "WebSocket loop error")
             logger.exception("Unhandled WebSocket loop error for session=%s", self.session_id)
         finally:
+            await self.close()
             if self.session_id is not None:
                 self.manager.db.set_last_seen_at()
-            await self.close()
+                user_msgs = self.manager.db.get_session_user_messages(self.session_id)
+                if user_msgs:
+                    topics = extract_topics_from_messages(user_msgs)
+                    if topics:
+                        self.manager.db.append_topics(topics)
 
     async def _handle_text_frame(self, text: str) -> None:
         try:
@@ -441,6 +447,10 @@ class ClientSession:
                 status="completed",
             )
             turn.user_saved = True
+            db.increment_turn()
+            if turn.session_id not in self.manager.counted_sessions:
+                self.manager.counted_sessions.add(turn.session_id)
+                db.increment_session()
 
         full_reply = "".join(turn.shown_text_parts).strip()
         if status == "completed" and full_reply:
@@ -598,6 +608,7 @@ class ClientSession:
         cfg = self.manager.config
         db = self.manager.db
         facts = db.list_facts()
+        companion_state = db.get_companion_state()
 
         try:
             if turn.is_greeting:
@@ -605,6 +616,7 @@ class ClientSession:
                     mode=turn.mode,
                     facts=facts,
                     away_ms=away_ms or 0,
+                    companion_state=companion_state,
                 )
             else:
                 recent = db.get_recent_messages(limit=cfg.database.recent_messages_limit)
@@ -613,6 +625,7 @@ class ClientSession:
                     facts=facts,
                     recent_messages_desc=recent,
                     current_user_text=turn.user_text,
+                    companion_state=companion_state,
                 )
         except PromptBudgetError as exc:
             self._log(logging.ERROR, "Prompt budget error: %s", exc, turn_id=turn.turn_id)
@@ -770,6 +783,7 @@ class WebSocketManager:
         self.health = health
         self.active_session: ClientSession | None = None
         self.greeted_sessions: set[str] = set()
+        self.counted_sessions: set[str] = set()
 
     def _origin_allowed(self, origin: str | None) -> bool:
         if origin is None:

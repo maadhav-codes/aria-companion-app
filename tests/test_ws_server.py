@@ -52,6 +52,7 @@ def _make_test_app(
     delay_s: float = 0.0,
     enable_warmup: bool = False,
     last_stream_ref: list[_ChunkedNDJSONStream] | None = None,
+    captured_requests: list[dict] | None = None,
     synth_fn=None,
     transcribe_fn=None,
 ):
@@ -66,7 +67,9 @@ def _make_test_app(
     Path(cfg.paths.frontend_dist_dir).mkdir(parents=True, exist_ok=True)
     (Path(cfg.paths.frontend_dist_dir) / "index.html").write_text("<html>ok</html>")
 
-    def handler(_request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if captured_requests is not None and request.content:
+            captured_requests.append(json.loads(request.content.decode("utf-8")))
         s = _ChunkedNDJSONStream(tokens, delay_s=delay_s)
         if last_stream_ref is not None:
             last_stream_ref.append(s)
@@ -371,3 +374,83 @@ def test_disallowed_origin_rejected(tmp_path: Path) -> None:
                 raise AssertionError("Expected disallowed origin to be rejected")
         except Exception:
             pass
+
+
+def test_familiarity_counters_and_topics_end_to_end(tmp_path: Path) -> None:
+    captured: list[dict] = []
+    app = _make_test_app(
+        tmp_path,
+        tokens=["Sounds tasty!"],
+        captured_requests=captured,
+    )
+    with TestClient(app) as client:
+        # Session 1: 2 turns on cooking pasta
+        with client.websocket_connect("/ws") as ws1:
+            ws1.receive_json()  # status
+            ws1.send_json({"type": "hello", "sessionId": "sess-fam-1"})
+            ws1.send_json(
+                {
+                    "type": "text_input",
+                    "sessionId": "sess-fam-1",
+                    "turnId": 1,
+                    "text": "I am cooking pasta with garlic tonight",
+                    "mode": "text2text",
+                }
+            )
+            _receive_until(ws1, "done")
+            ws1.send_json(
+                {
+                    "type": "text_input",
+                    "sessionId": "sess-fam-1",
+                    "turnId": 2,
+                    "text": "This pasta sauce needs fresh basil",
+                    "mode": "text2text",
+                }
+            )
+            _receive_until(ws1, "done")
+
+        state_after_s1 = app.state.db.get_companion_state()
+        assert state_after_s1["total_sessions"] == 1
+        assert state_after_s1["total_turns"] == 2
+        assert "pasta" in state_after_s1["last_topics"]
+
+        # Reconnect reusing same sessionId must NOT increment total_sessions
+        with client.websocket_connect("/ws") as ws1_re:
+            ws1_re.receive_json()  # status
+            ws1_re.send_json({"type": "hello", "sessionId": "sess-fam-1"})
+            ws1_re.send_json(
+                {
+                    "type": "text_input",
+                    "sessionId": "sess-fam-1",
+                    "turnId": 3,
+                    "text": "Debugging typescript generics later",
+                    "mode": "text2text",
+                }
+            )
+            _receive_until(ws1_re, "done")
+
+        state_after_reconnect = app.state.db.get_companion_state()
+        assert state_after_reconnect["total_sessions"] == 1
+        assert state_after_reconnect["total_turns"] == 3
+
+        # Session 2: next session receives familiarity context in system prompt
+        with client.websocket_connect("/ws") as ws2:
+            ws2.receive_json()  # status
+            ws2.send_json({"type": "hello", "sessionId": "sess-fam-2"})
+            ws2.send_json(
+                {
+                    "type": "text_input",
+                    "sessionId": "sess-fam-2",
+                    "turnId": 1,
+                    "text": "Hey again!",
+                    "mode": "text2text",
+                }
+            )
+            _receive_until(ws2, "done")
+
+        last_system_msg = captured[-1]["messages"][0]["content"]
+        assert "known each other 0 days, talked 1 times, recent topics:" in last_system_msg
+        assert "pasta" in last_system_msg
+        final_state = app.state.db.get_companion_state()
+        assert final_state["total_sessions"] == 2
+        assert final_state["total_turns"] == 4

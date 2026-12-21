@@ -13,6 +13,7 @@ from backend.prompt_builder import (
     PromptBuilder,
     away_bucket_label,
     build_facts_block,
+    build_familiarity_line,
     estimate_tokens,
     render_template,
     time_of_day_label,
@@ -138,3 +139,53 @@ def test_greeting_prompt_is_ephemeral_and_bucketed() -> None:
     assert "14" not in content
     assert estimate_tokens("abc") == 1
     assert estimate_tokens("abcd") == 2
+
+
+def test_familiarity_line_and_worst_case_budget() -> None:
+    now_dt = datetime(2026, 12, 21, 9, 30, tzinfo=UTC)
+    now_ms = int(now_dt.timestamp() * 1000)
+
+    assert build_familiarity_line(None, now_dt=now_dt) == ""
+
+    no_topics = {
+        "first_met_at": now_ms - 5 * 86_400_000,
+        "total_sessions": 3,
+        "total_turns": 12,
+        "last_topics": [],
+    }
+    line_no_topics = build_familiarity_line(no_topics, now_dt=now_dt)
+    assert "known each other 5 days, talked 3 times." in line_no_topics
+    assert "recent topics:" not in line_no_topics
+    assert "never recite" in line_no_topics
+
+    with_topics = {
+        "first_met_at": now_ms - 12 * 86_400_000,
+        "total_sessions": 7,
+        "total_turns": 42,
+        "last_topics": [
+            "typescript-generics",
+            "sourdough-starter",
+            "landscape-photography",
+            "mechanical-keyboards",
+            "embedded-systems",
+        ],
+    }
+    line_with_topics = build_familiarity_line(with_topics, now_dt=now_dt)
+    assert (
+        "known each other 12 days, talked 7 times, recent topics: "
+        "typescript-generics, sourdough-starter, landscape-photography, "
+        "mechanical-keyboards, embedded-systems."
+    ) in line_with_topics
+
+    cfg = _cfg()
+    builder = PromptBuilder(cfg)
+    built = builder.build_messages(
+        mode="text2text",
+        facts=[],
+        recent_messages_desc=[],
+        current_user_text="Hey!",
+        companion_state=with_topics,
+        now_dt=now_dt,
+    )
+    assert built.system_tokens <= cfg.prompt_budget.max_system_tokens
+    assert line_with_topics in built.messages[0]["content"]

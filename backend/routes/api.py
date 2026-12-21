@@ -208,5 +208,6 @@ async def export_data(request: Request) -> dict[str, Any]:
     return {
         "messages": db.get_all_messages(),
         "facts": db.list_facts(),
+        "companion_state": db.get_companion_state(),
         "exported_at": now_ms(),
     }

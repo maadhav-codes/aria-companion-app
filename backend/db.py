@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import threading
@@ -281,3 +282,115 @@ class Database:
         ts = now_ms() if ts_ms is None else ts_ms
         self.set_state(LAST_SEEN_KEY, str(ts))
         return ts
+
+    # --- Companion state (familiarity counters) ---
+
+    @staticmethod
+    def _parse_topics(raw: Any) -> list[str]:
+        if isinstance(raw, list):
+            return [str(t).strip() for t in raw if str(t).strip()]
+        if not isinstance(raw, str):
+            return []
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return []
+        if not isinstance(parsed, list):
+            return []
+        return [str(t).strip() for t in parsed if str(t).strip()]
+
+    def _row_to_companion_state(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "first_met_at": int(row["first_met_at"]),
+            "total_sessions": int(row["total_sessions"]),
+            "total_turns": int(row["total_turns"]),
+            "last_topics": self._parse_topics(row["last_topics"]),
+        }
+
+    def _ensure_companion_state_unlocked(self, now_ts: int | None = None) -> sqlite3.Row:
+        row = self.conn.execute(
+            "SELECT id, first_met_at, total_sessions, total_turns, last_topics "
+            "FROM companion_state WHERE id = 1;"
+        ).fetchone()
+        if row is not None:
+            return row
+        ts = now_ms() if now_ts is None else now_ts
+        seed_row = self.conn.execute(
+            "SELECT COALESCE(MIN(created_at), ?) FROM messages;", (ts,)
+        ).fetchone()
+        first_met_at = int(seed_row[0]) if seed_row is not None else ts
+        self.conn.execute(
+            """
+            INSERT OR IGNORE INTO companion_state
+                (id, first_met_at, total_sessions, total_turns, last_topics)
+            VALUES (1, ?, 0, 0, '[]');
+            """,
+            (first_met_at,),
+        )
+        return self.conn.execute(
+            "SELECT id, first_met_at, total_sessions, total_turns, last_topics "
+            "FROM companion_state WHERE id = 1;"
+        ).fetchone()
+
+    def get_companion_state(self) -> dict[str, Any]:
+        with self._lock, self.conn:
+            row = self._ensure_companion_state_unlocked()
+            return self._row_to_companion_state(row)
+
+    def increment_session(self) -> dict[str, Any]:
+        with self._lock, self.conn:
+            self._ensure_companion_state_unlocked()
+            self.conn.execute(
+                "UPDATE companion_state SET total_sessions = total_sessions + 1 WHERE id = 1;"
+            )
+            row = self.conn.execute(
+                "SELECT id, first_met_at, total_sessions, total_turns, last_topics "
+                "FROM companion_state WHERE id = 1;"
+            ).fetchone()
+            return self._row_to_companion_state(row)
+
+    def increment_turn(self) -> dict[str, Any]:
+        with self._lock, self.conn:
+            self._ensure_companion_state_unlocked()
+            self.conn.execute(
+                "UPDATE companion_state SET total_turns = total_turns + 1 WHERE id = 1;"
+            )
+            row = self.conn.execute(
+                "SELECT id, first_met_at, total_sessions, total_turns, last_topics "
+                "FROM companion_state WHERE id = 1;"
+            ).fetchone()
+            return self._row_to_companion_state(row)
+
+    def append_topics(self, new_topics: list[str], max_topics: int = 5) -> list[str]:
+        cleaned_new = [str(t).strip() for t in new_topics if str(t).strip()]
+        with self._lock, self.conn:
+            row = self._ensure_companion_state_unlocked()
+            existing = self._parse_topics(row["last_topics"])
+            if not cleaned_new:
+                return existing[-max_topics:] if max_topics > 0 else []
+            merged: list[str] = []
+            seen: set[str] = set()
+            for topic in reversed([*existing, *cleaned_new]):
+                key = topic.lower()
+                if key not in seen:
+                    seen.add(key)
+                    merged.append(topic)
+            merged.reverse()
+            merged = merged[-max_topics:] if max_topics > 0 else []
+            self.conn.execute(
+                "UPDATE companion_state SET last_topics = ? WHERE id = 1;",
+                (json.dumps(merged),),
+            )
+            return merged
+
+    def get_session_user_messages(self, session_id: str) -> list[str]:
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT content FROM messages
+                WHERE session_id = ? AND role = 'user'
+                ORDER BY created_at ASC, id ASC;
+                """,
+                (session_id,),
+            ).fetchall()
+            return [str(r["content"]) for r in rows]

@@ -21,6 +21,7 @@ SYSTEM_PROMPT_TEMPLATE = (
     "You are {{COMPANION_NAME}}, a warm, playful companion chatting with {{USER_NAME}}.\n"
     "Personality: {{PERSONALITY_TRAITS}}. You are not an assistant, you are company.\n"
     "Current local date/time: {{DATETIME}}. Use it naturally, never recite it unprompted.\n"
+    "{{FAMILIARITY_BLOCK}}"
     "\n"
     "Rules:\n"
     "- Start every reply with a short natural opening clause, 6-12 words.\n"
@@ -102,6 +103,32 @@ class FactsBlockResult:
     included_count: int
     excluded_count: int
     token_usage: int
+
+
+def build_familiarity_line(
+    companion_state: dict[str, Any] | None,
+    now_dt: datetime | None = None,
+) -> str:
+    """Format concise familiarity context line for system prompt injection."""
+    if companion_state is None:
+        return ""
+    now = now_dt if now_dt is not None else datetime.now().astimezone()
+    now_ts_ms = int(now.timestamp() * 1000)
+    first_met_at = int(companion_state.get("first_met_at", now_ts_ms))
+    days = max(0, (now_ts_ms - first_met_at) // 86_400_000)
+    sessions = int(companion_state.get("total_sessions", 0))
+    raw_topics = companion_state.get("last_topics") or []
+    topics = [str(t).strip() for t in raw_topics if str(t).strip()]
+    if topics:
+        return (
+            f"Relationship context: known each other {days} days, talked {sessions} times, "
+            f"recent topics: {', '.join(topics)}. "
+            "Reference naturally when relevant; never recite these stats."
+        )
+    return (
+        f"Relationship context: known each other {days} days, talked {sessions} times. "
+        "Reference naturally when relevant; never recite these stats."
+    )
 
 
 def build_facts_block(
@@ -222,9 +249,12 @@ class PromptBuilder:
         *,
         mode: InteractionMode,
         facts: list[dict[str, Any]],
+        companion_state: dict[str, Any] | None = None,
         now_dt: datetime | None = None,
     ) -> tuple[str, int, FactsBlockResult]:
         """Render system prompt and enforce separate base system + facts budgets."""
+        familiarity_line = build_familiarity_line(companion_state, now_dt=now_dt)
+        familiarity_block = f"{familiarity_line}\n" if familiarity_line else ""
         base_prompt = render_template(
             SYSTEM_PROMPT_TEMPLATE,
             {
@@ -232,6 +262,7 @@ class PromptBuilder:
                 "USER_NAME": self.config.persona.user_name,
                 "PERSONALITY_TRAITS": self.config.persona.personality_traits,
                 "DATETIME": format_local_datetime(now_dt),
+                "FAMILIARITY_BLOCK": familiarity_block,
                 "MODE_RULES": self._mode_rules(mode),
                 "ALLOWED_TAGS": self._allowed_tags_str(),
                 "USER_FACTS_BLOCK": "",
@@ -263,6 +294,7 @@ class PromptBuilder:
         facts: list[dict[str, Any]],
         recent_messages_desc: list[dict[str, Any]],
         current_user_text: str,
+        companion_state: dict[str, Any] | None = None,
         now_dt: datetime | None = None,
     ) -> BuiltPrompt:
         """Exact 6-step prompt build order per Doc 07.
@@ -273,6 +305,7 @@ class PromptBuilder:
         system_prompt, system_tokens, facts_result = self.render_system_prompt(
             mode=mode,
             facts=facts,
+            companion_state=companion_state,
             now_dt=now_dt,
         )
 
@@ -332,12 +365,14 @@ class PromptBuilder:
         mode: InteractionMode,
         facts: list[dict[str, Any]],
         away_ms: int,
+        companion_state: dict[str, Any] | None = None,
         now_dt: datetime | None = None,
     ) -> BuiltPrompt:
         """Build ephemeral >6h greeting prompt ([system_msg + greeting_instruction] only)."""
         system_prompt, system_tokens, facts_result = self.render_system_prompt(
             mode=mode,
             facts=facts,
+            companion_state=companion_state,
             now_dt=now_dt,
         )
         greeting_instruction = render_template(
