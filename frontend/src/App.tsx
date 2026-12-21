@@ -57,6 +57,7 @@ export default function App() {
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [vadActive, setVadActive] = useState(false);
   const [pttRecording, setPttRecording] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeTurnId, setActiveTurnId] = useState<number | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -546,8 +547,10 @@ export default function App() {
       },
       onError: (msg) => {
         setPttRecording(false);
+        setMicLevel(0);
         setErrorBanner(msg);
       },
+      onLevel: (level) => setMicLevel(level),
     });
     pttRef.current = ptt;
 
@@ -577,6 +580,7 @@ export default function App() {
 
     if (!shouldRunVad) {
       setVadActive(false);
+      setMicLevel(0);
       const existing = vadRef.current;
       if (existing) {
         vadRef.current = null;
@@ -597,6 +601,7 @@ export default function App() {
         }
       },
       onError: (msg) => setErrorBanner(msg),
+      onLevel: (level) => setMicLevel(level),
     });
     vadRef.current = vad;
 
@@ -612,6 +617,7 @@ export default function App() {
     return () => {
       cancelled = true;
       setVadActive(false);
+      setMicLevel(0);
       if (vadRef.current === vad) {
         vadRef.current = null;
       }
@@ -822,6 +828,7 @@ export default function App() {
           onVoiceInputModeChange={setVoiceInputMode}
           vadActive={vadActive}
           pttRecording={pttRecording}
+          micLevel={micLevel}
           onPttStart={() => void pttRef.current?.begin()}
           onPttEnd={() => pttRef.current?.end()}
         />

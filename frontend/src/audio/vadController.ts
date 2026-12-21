@@ -19,6 +19,7 @@ export interface VadControllerOptions {
   onUtterance?: (pcm16: Int16Array, lastSpeechFrameTs: number) => void;
   onMisfire?: () => void;
   onError?: (message: string) => void;
+  onLevel?: (level: number) => void;
 }
 
 /**
@@ -34,6 +35,9 @@ export class VadController {
   private speakingMode = false;
   private paused = false;
   private destroyed = false;
+  private meterCtx: AudioContext | null = null;
+  private meterRafId: number | null = null;
+  private lastLevelEmitTs = 0;
 
   constructor(options: VadControllerOptions) {
     this.options = options;
@@ -54,15 +58,18 @@ export class VadController {
         minSpeechMs: VAD_CONFIG.minSpeechMs,
         preSpeechPadMs: VAD_CONFIG.preSpeechPadMs,
         submitUserSpeechOnPause: false,
-        getStream: () =>
-          navigator.mediaDevices.getUserMedia({
+        getStream: async () => {
+          const stream = await navigator.mediaDevices.getUserMedia({
             audio: {
               channelCount: 1,
               echoCancellation: true,
               noiseSuppression: true,
               autoGainControl: false,
             },
-          }),
+          });
+          this.startMeter(stream);
+          return stream;
+        },
         ortConfig: (ort) => {
           // Single-threaded WASM works without COOP/COEP headers.
           ort.env.wasm.numThreads = 1;
@@ -137,8 +144,63 @@ export class VadController {
     }
   }
 
+  private startMeter(stream: MediaStream): void {
+    this.stopMeter();
+    if (!this.options.onLevel || this.destroyed) return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.65;
+      source.connect(analyser);
+      const buffer = new Uint8Array(analyser.fftSize);
+      this.meterCtx = ctx;
+
+      const tick = (now: number) => {
+        if (this.destroyed || !this.meterCtx) return;
+        this.meterRafId = window.requestAnimationFrame(tick);
+        if (now - this.lastLevelEmitTs < 65) return;
+        this.lastLevelEmitTs = now;
+        if (this.paused) {
+          this.options.onLevel?.(0);
+          return;
+        }
+        analyser.getByteTimeDomainData(buffer);
+        let sumSq = 0;
+        for (let i = 0; i < buffer.length; i++) {
+          const norm = (buffer[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / buffer.length);
+        // Scale gently so conversational speech reads clearly on the 0..1 meter.
+        const level = Math.min(1, rms * 6.5);
+        this.options.onLevel?.(level);
+      };
+      this.meterRafId = window.requestAnimationFrame(tick);
+    } catch {
+      // Metering is decorative; never block VAD startup if AudioContext creation fails.
+    }
+  }
+
+  private stopMeter(): void {
+    if (this.meterRafId !== null) {
+      window.cancelAnimationFrame(this.meterRafId);
+      this.meterRafId = null;
+    }
+    if (this.meterCtx) {
+      void this.meterCtx.close().catch(() => undefined);
+      this.meterCtx = null;
+    }
+    this.options.onLevel?.(0);
+  }
+
   public async destroy(): Promise<void> {
     this.destroyed = true;
+    this.stopMeter();
     const vad = this.vad;
     this.vad = null;
     if (vad) {

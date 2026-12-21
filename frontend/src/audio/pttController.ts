@@ -22,6 +22,7 @@ export interface PttRecorderOptions {
   onStart?: () => void;
   onUtterance?: (pcm16: Int16Array, lastSpeechFrameTs: number) => void;
   onError?: (message: string) => void;
+  onLevel?: (level: number) => void;
 }
 
 /**
@@ -39,6 +40,7 @@ export class PttRecorder {
   private recording = false;
   private lastSampleTs = 0;
   private totalSamples = 0;
+  private lastLevelEmitTs = 0;
 
   constructor(options: PttRecorderOptions) {
     this.options = options;
@@ -79,7 +81,17 @@ export class PttRecorder {
         const data = event.inputBuffer.getChannelData(0);
         this.chunks.push(new Float32Array(data));
         this.totalSamples += data.length;
-        this.lastSampleTs = performance.now();
+        const now = performance.now();
+        this.lastSampleTs = now;
+        if (this.options.onLevel && now - this.lastLevelEmitTs >= 65) {
+          this.lastLevelEmitTs = now;
+          let sumSq = 0;
+          for (let i = 0; i < data.length; i++) {
+            sumSq += data[i] * data[i];
+          }
+          const rms = Math.sqrt(sumSq / Math.max(1, data.length));
+          this.options.onLevel(Math.min(1, rms * 6.5));
+        }
       };
 
       const muteGain = ctx.createGain();
@@ -137,6 +149,7 @@ export class PttRecorder {
   private cleanup(): void {
     this.chunks = [];
     this.totalSamples = 0;
+    this.options.onLevel?.(0);
     try {
       this.processor?.disconnect();
       this.muteGain?.disconnect();

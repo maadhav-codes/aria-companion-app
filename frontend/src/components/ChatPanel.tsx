@@ -1,4 +1,4 @@
-import { ArrowRight, Mic, MoreHorizontal, Send, Square, Volume2, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, Mic, Send, Square, Volume2, X } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { InteractionMode } from '../types/ws';
 import type { ComponentStatuses } from './StatusBadges';
@@ -55,8 +55,57 @@ interface ChatPanelProps {
   onVoiceInputModeChange: (next: 'vad' | 'ptt') => void;
   vadActive: boolean;
   pttRecording: boolean;
+  micLevel?: number;
   onPttStart: () => void;
   onPttEnd: () => void;
+}
+
+const METER_WEIGHTS = [0.55, 0.85, 1, 0.78, 0.5] as const;
+
+function MicLevelMeter({
+  level,
+  active,
+  barClassName = 'bg-emerald-400',
+}: {
+  level: number;
+  active: boolean;
+  barClassName?: string;
+}) {
+  const clamped = active ? Math.max(0, Math.min(1, level)) : 0;
+  return (
+    <span
+      className="inline-flex h-4 shrink-0 items-center gap-[3px]"
+      role="meter"
+      aria-label="Microphone input level"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamped * 100)}
+    >
+      {METER_WEIGHTS.map((weight, idx) => {
+        const heightPct = active ? Math.max(20, Math.round(clamped * weight * 100)) : 20;
+        return (
+          <span
+            key={idx}
+            className={`w-[3px] rounded-full transition-[height,opacity] duration-75 ${barClassName} ${
+              active ? 'opacity-95' : 'opacity-30'
+            }`}
+            style={{ height: `${heightPct}%` }}
+            aria-hidden="true"
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+function TypingDots() {
+  return (
+    <span className="inline-flex items-center gap-1 py-0.5" aria-hidden="true">
+      <span className="typing-dot h-1.5 w-1.5 rounded-full bg-zinc-300" />
+      <span className="typing-dot h-1.5 w-1.5 rounded-full bg-zinc-300" />
+      <span className="typing-dot h-1.5 w-1.5 rounded-full bg-zinc-300" />
+    </span>
+  );
 }
 
 const MODES: Array<{ id: InteractionMode; label: string; hint: string }> = [
@@ -90,10 +139,13 @@ export function ChatPanel({
   onVoiceInputModeChange,
   vadActive,
   pttRecording,
+  micLevel = 0,
   onPttStart,
   onPttEnd,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -106,6 +158,36 @@ export function ChatPanel({
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, showThinkingBubble]);
+
+  // Auto-grow composer textarea smoothly up to 140px.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [draft, mode]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopy = (id: string, text: string) => {
+    if (!text) return;
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopiedId(id);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedId((curr) => (curr === id ? null : curr));
+        copyTimerRef.current = null;
+      }, 1500);
+    });
+  };
   const currentModeDisabled = isModeDisabled(mode, statuses);
   const needsVoiceUnlock = (mode === 'text2speech' || mode === 'speech2speech') && !audioUnlocked;
   const canSend =
@@ -209,7 +291,7 @@ export function ChatPanel({
       )}
 
       {/* Messages */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
             <div className="max-w-xs rounded-2xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-md">
@@ -223,28 +305,50 @@ export function ChatPanel({
         ) : (
           messages.map((msg, idx) => {
             const isUser = msg.role === 'user';
-            const prevDayKey =
-              idx > 0 && messages[idx - 1].createdAt
-                ? getDayKey(messages[idx - 1].createdAt as number)
-                : null;
+            const prevMsg = idx > 0 ? messages[idx - 1] : null;
+            const nextMsg = idx < messages.length - 1 ? messages[idx + 1] : null;
+
+            const prevDayKey = prevMsg?.createdAt ? getDayKey(prevMsg.createdAt) : null;
             const currentDayKey = msg.createdAt ? getDayKey(msg.createdAt) : null;
+            const nextDayKey = nextMsg?.createdAt ? getDayKey(nextMsg.createdAt) : null;
+
             const showDayDivider =
               currentDayKey !== null && (idx === 0 || currentDayKey !== prevDayKey);
+            const nextHasDayDivider =
+              nextDayKey !== null && currentDayKey !== nextDayKey;
+
+            const sameAsPrev =
+              prevMsg !== null && !showDayDivider && prevMsg.role === msg.role;
+            const sameAsNext =
+              nextMsg !== null && !nextHasDayDivider && nextMsg.role === msg.role;
+
+            const bubbleRadius = isUser
+              ? `rounded-2xl ${sameAsPrev ? 'rounded-tr-md' : ''} ${sameAsNext ? 'rounded-br-md' : 'rounded-br-sm'}`
+              : `rounded-2xl ${sameAsPrev ? 'rounded-tl-md' : ''} ${sameAsNext ? 'rounded-bl-md' : 'rounded-bl-sm'}`;
+
+            const canCopy = msg.content.trim().length > 0;
+            const isCopied = copiedId === msg.id;
 
             return (
-              <div key={msg.id} className="space-y-3">
+              <div
+                key={msg.id}
+                className={idx === 0 ? '' : sameAsPrev ? 'mt-1' : 'mt-3'}
+              >
                 {showDayDivider && msg.createdAt !== undefined && (
-                  <div className="flex items-center justify-center py-1" aria-label={formatDayLabel(msg.createdAt)}>
+                  <div
+                    className="flex items-center justify-center py-2.5"
+                    aria-label={formatDayLabel(msg.createdAt)}
+                  >
                     <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 text-xs font-medium text-zinc-400 backdrop-blur-md">
                       {formatDayLabel(msg.createdAt)}
                     </span>
                   </div>
                 )}
                 <div
-                  className={`group flex items-end gap-2 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
+                  className={`group flex items-end gap-1.5 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] leading-relaxed backdrop-blur-md transition-colors duration-500 ${
+                    className={`max-w-[85%] px-3.5 py-2.5 text-[13.5px] leading-relaxed backdrop-blur-md transition-colors duration-500 ${bubbleRadius} ${
                       isUser
                         ? 'bg-[var(--accent-solid-85)] text-white shadow-sm'
                         : 'border border-white/10 bg-zinc-950/40 text-zinc-100'
@@ -253,37 +357,57 @@ export function ChatPanel({
                     <p className="whitespace-pre-wrap break-words">
                       {msg.content ||
                         (msg.status === 'streaming' ? (
-                          <MoreHorizontal
-                            className="h-4 w-4 animate-pulse text-zinc-300"
-                            aria-label="Thinking"
-                          />
+                          <span aria-label="Thinking">
+                            <TypingDots />
+                          </span>
                         ) : (
                           ''
                         ))}
                     </p>
                     {msg.status === 'cancelled' && (
-                      <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-amber-400/90">
+                      <p className="mt-1 text-[11px] font-medium uppercase tracking-wide text-amber-400/90">
                         Interrupted
                       </p>
                     )}
                   </div>
-                  {msg.createdAt !== undefined && (
-                    <time
-                      dateTime={new Date(msg.createdAt).toISOString()}
-                      className="shrink-0 pb-1 text-[10px] text-zinc-500 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
-                    >
-                      {formatMessageTime(msg.createdAt)}
-                    </time>
-                  )}
+                  <div
+                    className={`flex shrink-0 items-center gap-1 pb-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 ${
+                      isUser ? 'flex-row-reverse' : 'flex-row'
+                    }`}
+                  >
+                    {canCopy && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(msg.id, msg.content)}
+                        aria-label={isCopied ? 'Copied message' : 'Copy message'}
+                        title={isCopied ? 'Copied' : 'Copy'}
+                        className="rounded-md p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
+                      >
+                        {isCopied ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
+                    {msg.createdAt !== undefined && (
+                      <time
+                        dateTime={new Date(msg.createdAt).toISOString()}
+                        className="text-[11px] text-zinc-400"
+                      >
+                        {formatMessageTime(msg.createdAt)}
+                      </time>
+                    )}
+                  </div>
                 </div>
               </div>
             );
           })
         )}
         {showThinkingBubble && (
-          <div className="flex flex-row items-end gap-2" role="status" aria-live="polite">
-            <div className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/40 px-3.5 py-2.5 text-xs text-zinc-300 backdrop-blur-md">
-              <MoreHorizontal className="h-4 w-4 animate-pulse text-zinc-300" aria-hidden="true" />
+          <div className="mt-3 flex flex-row items-end gap-2" role="status" aria-live="polite">
+            <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-sm border border-white/10 bg-zinc-950/40 px-3.5 py-2.5 text-xs text-zinc-300 backdrop-blur-md">
+              <TypingDots />
               <span>{companionName} is thinking…</span>
             </div>
           </div>
@@ -334,22 +458,30 @@ export function ChatPanel({
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               {voiceInputMode === 'vad' ? (
-                <div className="flex h-[44px] flex-1 items-center gap-2.5 rounded-xl border border-white/10 bg-zinc-950/35 px-3.5 text-xs text-zinc-200 backdrop-blur-md">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      vadActive ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>
+                <div className="flex h-[44px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-xs text-zinc-200 backdrop-blur-md">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+                    {vadActive && (
+                      <span
+                        className="absolute inset-0 rounded-full bg-emerald-400/45 transition-transform duration-75"
+                        style={{ transform: `scale(${1 + micLevel * 1.45})` }}
+                      />
+                    )}
+                    <span
+                      className={`relative h-2 w-2 rounded-full ${
+                        vadActive ? 'bg-emerald-400' : 'bg-zinc-500'
+                      }`}
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">
                     {!audioUnlocked
                       ? 'Enable voice above to start listening'
                       : vadActive
                         ? `Listening hands-free — speak naturally to ${companionName}`
                         : 'Starting microphone VAD...'}
                   </span>
+                  <MicLevelMeter level={micLevel} active={vadActive} barClassName="bg-emerald-400" />
                 </div>
               ) : (
                 <button
@@ -358,16 +490,19 @@ export function ChatPanel({
                   onPointerDown={onPttStart}
                   onPointerUp={onPttEnd}
                   onPointerLeave={onPttEnd}
-                  className={`inline-flex h-[44px] flex-1 select-none items-center justify-center gap-2 rounded-xl border text-[13px] font-medium transition ${
+                  className={`inline-flex h-[44px] min-w-0 flex-1 select-none items-center justify-center gap-2 overflow-hidden rounded-xl border px-3 text-[13px] font-medium transition ${
                     pttRecording
                       ? 'border-[var(--accent-border)] bg-[var(--accent)] text-white shadow-sm'
                       : 'border-white/12 bg-white/[0.05] text-zinc-100 hover:bg-white/[0.1]'
                   } disabled:cursor-not-allowed disabled:opacity-40`}
                 >
                   <Mic className={`h-3.5 w-3.5 shrink-0 ${pttRecording ? 'animate-pulse' : ''}`} aria-hidden="true" />
-                  <span>
+                  <span className="truncate">
                     {pttRecording ? 'Recording… release to send' : 'Hold Spacebar or press here to talk'}
                   </span>
+                  {pttRecording && (
+                    <MicLevelMeter level={micLevel} active barClassName="bg-white" />
+                  )}
                 </button>
               )}
 
@@ -384,7 +519,7 @@ export function ChatPanel({
             </div>
           </div>
         ) : (
-          <div className="flex items-stretch gap-2">
+          <div className="flex items-end gap-2">
             <textarea
               ref={inputRef}
               rows={1}
@@ -411,7 +546,7 @@ export function ChatPanel({
                     : `Message ${companionName}...`
               }
               disabled={!connected || currentModeDisabled}
-              className="h-[44px] flex-1 resize-none rounded-xl border border-white/12 bg-white/[0.05] px-3.5 py-[11px] text-[13.5px] leading-5 text-zinc-100 placeholder:text-zinc-400/80 backdrop-blur-md transition-colors focus:border-[var(--accent-border)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              className="max-h-[140px] min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto rounded-xl border border-white/12 bg-white/[0.05] px-3.5 py-[11px] text-[13.5px] leading-5 text-zinc-100 placeholder:text-zinc-400/80 backdrop-blur-md transition-colors focus:border-[var(--accent-border)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
             {busy ? (
               <button

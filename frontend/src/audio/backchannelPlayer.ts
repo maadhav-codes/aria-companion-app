@@ -11,8 +11,9 @@ export const BACKCHANNEL_URLS: Record<BackchannelKind, string> = {
 
 /**
  * Lightweight, low-volume backchannel cue player (max 1 per turn).
- * - Preloads real Kokoro af_heart voice clips from /audio/backchannel/*.wav when available.
- * - Falls back cleanly to gentle Web Audio API synthesis if a clip is not yet decoded.
+ * - Preloads real Kokoro af_heart voice clips from /audio/backchannel/*.wav.
+ * - Skips playback quietly if a clip is not yet decoded (never emits synthetic
+ *   white noise or oscillator beeps).
  * - Immediately stops whenever TTS playback starts or a turn cancels so it never overlaps speech.
  */
 export class BackchannelPlayer {
@@ -151,86 +152,28 @@ export class BackchannelPlayer {
       return false;
     }
 
+    // Only play real pre-generated Kokoro voice clips; never fall back to
+    // synthesized white noise or oscillator tones (which sound like random static/beeps).
+    const cached = this.bufferCache[kind];
+    if (!cached) {
+      if (typeof fetch === 'function') {
+        void this.preloadClips(ctx);
+      }
+      return false;
+    }
+
     const now = ctx.currentTime;
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(this.volume, now + 0.015);
     master.connect(ctx.destination);
     this.activeGain = master;
 
-    // Prefer real pre-generated Kokoro af_heart voice clip when loaded.
-    const cached = this.bufferCache[kind];
-    if (cached) {
-      const src = ctx.createBufferSource();
-      src.buffer = cached;
-      src.connect(master);
-      master.gain.setValueAtTime(this.volume, now);
-      src.start(now);
-      this.activeNodes = [src, master];
-      return true;
-    }
-
-    if (kind === 'sigh') {
-      // Soft filtered breath noise
-      const dur = 0.42;
-      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) {
-        data[i] = (Math.random() * 2 - 1) * 0.4;
-      }
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(650, now);
-      filter.frequency.exponentialRampToValueAtTime(340, now + dur);
-      filter.Q.value = 1.6;
-      src.connect(filter);
-      filter.connect(master);
-      master.gain.exponentialRampToValueAtTime(this.volume * 0.7, now + 0.08);
-      master.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      src.start(now);
-      src.stop(now + dur + 0.02);
-      this.activeNodes = [src, filter, master];
-      return true;
-    }
-
-    // Gentle warm hum/chime cues for mm / hmm / soft_laugh
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    osc.type = 'triangle';
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(kind === 'soft_laugh' ? 920 : 620, now);
-
-    if (kind === 'soft_laugh') {
-      const dur = 0.34;
-      osc.frequency.setValueAtTime(390, now);
-      osc.frequency.setValueAtTime(440, now + 0.12);
-      osc.frequency.setValueAtTime(410, now + 0.24);
-      master.gain.exponentialRampToValueAtTime(this.volume * 0.65, now + 0.03);
-      master.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
-      master.gain.setValueAtTime(0.0001, now + 0.12);
-      master.gain.exponentialRampToValueAtTime(this.volume * 0.55, now + 0.16);
-      master.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      osc.connect(filter);
-      filter.connect(master);
-      osc.start(now);
-      osc.stop(now + dur + 0.02);
-      this.activeNodes = [osc, filter, master];
-      return true;
-    }
-
-    const dur = kind === 'hmm' ? 0.34 : 0.24;
-    const startFreq = kind === 'hmm' ? 285 : 310;
-    const endFreq = kind === 'hmm' ? 355 : 295;
-    osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
-    master.gain.exponentialRampToValueAtTime(this.volume, now + 0.05);
-    master.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    osc.connect(filter);
-    filter.connect(master);
-    osc.start(now);
-    osc.stop(now + dur + 0.02);
-    this.activeNodes = [osc, filter, master];
+    const src = ctx.createBufferSource();
+    src.buffer = cached;
+    src.connect(master);
+    src.start(now);
+    this.activeNodes = [src, master];
     return true;
   }
 
