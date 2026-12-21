@@ -9,6 +9,31 @@ export interface ChatMessage {
   status?: 'streaming' | 'completed' | 'cancelled';
   emotion?: string;
   isGreeting?: boolean;
+  createdAt?: number;
+}
+
+function getDayKey(tsMs: number): string {
+  const d = new Date(tsMs);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function formatDayLabel(tsMs: number): string {
+  const d = new Date(tsMs);
+  const now = new Date();
+  const todayKey = getDayKey(now.getTime());
+  const msgKey = getDayKey(tsMs);
+  if (msgKey === todayKey) return 'Today';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (msgKey === getDayKey(yesterday.getTime())) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function formatMessageTime(tsMs: number): string {
+  return new Date(tsMs).toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 interface ChatPanelProps {
@@ -84,6 +109,9 @@ export function ChatPanel({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!canSend) return;
+    if (mode === 'text2speech' && !audioUnlocked) {
+      onUnlockAudio();
+    }
     const text = draft.trim();
     setDraft('');
     onSendText(text);
@@ -109,7 +137,12 @@ export function ChatPanel({
                 disabled={disabled}
                 aria-pressed={selected}
                 title={disabled ? `${m.label} unavailable (component error)` : m.hint}
-                onClick={() => onModeChange(m.id)}
+                onClick={() => {
+                  if ((m.id === 'text2speech' || m.id === 'speech2speech') && !audioUnlocked) {
+                    onUnlockAudio();
+                  }
+                  onModeChange(m.id);
+                }}
                 className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
                   selected
                     ? 'bg-indigo-500/85 text-white shadow-sm'
@@ -168,34 +201,51 @@ export function ChatPanel({
             </div>
           </div>
         ) : (
-          messages.map((msg) => {
+          messages.map((msg, idx) => {
             const isUser = msg.role === 'user';
+            const prevDayKey =
+              idx > 0 && messages[idx - 1].createdAt
+                ? getDayKey(messages[idx - 1].createdAt as number)
+                : null;
+            const currentDayKey = msg.createdAt ? getDayKey(msg.createdAt) : null;
+            const showDayDivider =
+              currentDayKey !== null && (idx === 0 || currentDayKey !== prevDayKey);
+
             return (
-              <div key={msg.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+              <div key={msg.id} className="space-y-3">
+                {showDayDivider && msg.createdAt !== undefined && (
+                  <div className="flex items-center justify-center py-1" aria-label={formatDayLabel(msg.createdAt)}>
+                    <span className="rounded-full border border-white/8 bg-zinc-950/35 px-2.5 py-0.5 text-[10px] font-medium text-zinc-400 backdrop-blur-md">
+                      {formatDayLabel(msg.createdAt)}
+                    </span>
+                  </div>
+                )}
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed backdrop-blur-md ${
-                    isUser
-                      ? 'bg-indigo-500/85 text-white shadow-sm'
-                      : 'border border-white/10 bg-zinc-950/40 text-zinc-100'
-                  }`}
+                  className={`group flex items-end gap-2 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
                 >
-                  {!isUser && (msg.emotion || msg.isGreeting) && (
-                    <div className="mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-zinc-400">
-                      {msg.isGreeting && <span>greeting</span>}
-                      {msg.emotion && (
-                        <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-indigo-300">
-                          {msg.emotion}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  <p className="whitespace-pre-wrap break-words">
-                    {msg.content || (msg.status === 'streaming' ? '…' : '')}
-                  </p>
-                  {msg.status === 'cancelled' && (
-                    <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-amber-400/90">
-                      Interrupted
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed backdrop-blur-md ${
+                      isUser
+                        ? 'bg-indigo-500/85 text-white shadow-sm'
+                        : 'border border-white/10 bg-zinc-950/40 text-zinc-100'
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap break-words">
+                      {msg.content || (msg.status === 'streaming' ? '…' : '')}
                     </p>
+                    {msg.status === 'cancelled' && (
+                      <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-amber-400/90">
+                        Interrupted
+                      </p>
+                    )}
+                  </div>
+                  {msg.createdAt !== undefined && (
+                    <time
+                      dateTime={new Date(msg.createdAt).toISOString()}
+                      className="shrink-0 pb-1 text-[10px] text-zinc-500 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+                    >
+                      {formatMessageTime(msg.createdAt)}
+                    </time>
                   )}
                 </div>
               </div>
@@ -304,6 +354,9 @@ export function ChatPanel({
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   if (canSend) {
+                    if (mode === 'text2speech' && !audioUnlocked) {
+                      onUnlockAudio();
+                    }
                     const text = draft.trim();
                     setDraft('');
                     onSendText(text);

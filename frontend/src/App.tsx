@@ -329,7 +329,13 @@ export default function App() {
       case 'transcript':
         setMessages((prev) => [
           ...prev,
-          { id: `user-${msg.turnId}`, role: 'user', content: msg.text, status: 'completed' },
+          {
+            id: `user-${msg.turnId}`,
+            role: 'user',
+            content: msg.text,
+            status: 'completed',
+            createdAt: Date.now(),
+          },
         ]);
         return;
 
@@ -353,6 +359,7 @@ export default function App() {
                 status: 'streaming',
                 emotion: msg.tag,
                 isGreeting: msg.turnId === 0,
+                createdAt: Date.now(),
               },
             ];
           }
@@ -381,6 +388,7 @@ export default function App() {
                 status: 'streaming',
                 emotion,
                 isGreeting: msg.turnId === 0,
+                createdAt: Date.now(),
               },
             ];
           }
@@ -641,7 +649,7 @@ export default function App() {
     lastSpeechTsRef.current = null;
 
     if (mode === 'text2speech') {
-      void playerRef.current?.unlock();
+      handleUnlockAudio();
     }
 
     const turnId = client.sendTextInput(text, mode);
@@ -666,7 +674,13 @@ export default function App() {
     }
     setMessages((prev) => [
       ...prev,
-      { id: `user-${turnId}`, role: 'user', content: text, status: 'completed' },
+      {
+        id: `user-${turnId}`,
+        role: 'user',
+        content: text,
+        status: 'completed',
+        createdAt: Date.now(),
+      },
     ]);
   };
 
