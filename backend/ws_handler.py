@@ -15,6 +15,10 @@ from pydantic import TypeAdapter, ValidationError
 
 from backend.config import AppConfig
 from backend.db import Database, now_ms
+from backend.memory_extractor import (
+    extract_facts_and_summary_llm,
+    summarize_session_deterministic,
+)
 from backend.ollama_client import OllamaClient, OllamaError, OllamaStream
 from backend.parser import Clause, ClauseChunker, EmotionTagParser
 from backend.prompt_builder import (
@@ -100,6 +104,7 @@ class ClientSession:
         self._send_lock = asyncio.Lock()
         self._last_pong = time.monotonic()
         self._heartbeat_task: asyncio.Task[None] | None = None
+        self._bg_extract_task: asyncio.Task[None] | None = None
         self._closed = False
         self._greeted = False
 
@@ -164,6 +169,9 @@ class ClientSession:
         self._closed = True
         if self._heartbeat_task is not None:
             self._heartbeat_task.cancel()
+        if self._bg_extract_task is not None:
+            self._bg_extract_task.cancel()
+            self._bg_extract_task = None
         await self.cancel_active_turn(reason="session_closed", send_done=False)
         with contextlib.suppress(Exception):
             await self.ws.close(code=code, reason=reason)
@@ -220,6 +228,12 @@ class ClientSession:
                     topics = extract_topics_from_messages(user_msgs)
                     if topics:
                         self.manager.db.append_topics(topics)
+                    if not self.manager.db.has_session_summary(self.session_id):
+                        fallback_summary = summarize_session_deterministic(user_msgs)
+                        if fallback_summary:
+                            self.manager.db.upsert_session_summary(
+                                self.session_id, fallback_summary
+                            )
 
     async def _handle_text_frame(self, text: str) -> None:
         try:
@@ -348,6 +362,7 @@ class ClientSession:
             )
             return
 
+        self._cancel_bg_extraction()
         self.manager.db.set_last_seen_at()
         turn = ActiveTurn(
             session_id=msg.sessionId,
@@ -369,6 +384,7 @@ class ClientSession:
                 turn_id=msg.turnId,
             )
             return
+        self._cancel_bg_extraction()
         self.pending_utterance_turn_id = msg.turnId
         turn = ActiveTurn(
             session_id=msg.sessionId,
@@ -424,6 +440,7 @@ class ClientSession:
         cfg = self.manager.config
         if not cfg.proactive.enabled or self.active_turn is not None:
             return
+        self._cancel_bg_extraction()
         db = self.manager.db
         day_key = current_day_key()
         used_today = db.get_proactive_types_for_day(day_key)
@@ -489,6 +506,55 @@ class ClientSession:
             self.manager.counted_sessions.add(turn.session_id)
             db.increment_session()
 
+    def _cancel_bg_extraction(self) -> None:
+        if self._bg_extract_task is not None and not self._bg_extract_task.done():
+            self._bg_extract_task.cancel()
+        self._bg_extract_task = None
+
+    def _schedule_bg_extraction(
+        self,
+        session_id: str,
+        user_text: str,
+        assistant_text: str,
+    ) -> None:
+        if self._closed or not user_text.strip():
+            return
+        self._cancel_bg_extraction()
+
+        async def _worker() -> None:
+            try:
+                # Brief yield so response frame finishes flushing & Ollama is idle.
+                await asyncio.sleep(0.25)
+                if self._closed or self.active_turn is not None:
+                    return
+                db = self.manager.db
+                cfg = self.manager.config
+                existing_facts = db.list_facts()
+                recent_msgs = db.get_session_messages(session_id)
+                facts, summary = await extract_facts_and_summary_llm(
+                    self.manager.ollama_client,
+                    user_text=user_text,
+                    assistant_text=assistant_text,
+                    recent_session_messages=recent_msgs,
+                    existing_facts=existing_facts,
+                )
+                if self._closed:
+                    return
+                for fact_text in facts:
+                    db.upsert_fact_dedup(
+                        fact_text,
+                        max_facts_count=cfg.prompt_budget.max_facts_count,
+                        max_fact_chars=cfg.prompt_budget.max_fact_chars,
+                    )
+                if summary:
+                    db.upsert_session_summary(session_id, summary)
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                logger.debug("Background memory extraction failed", exc_info=True)
+
+        self._bg_extract_task = asyncio.create_task(_worker())
+
     def _persist_turn(self, turn: ActiveTurn, status: Literal["completed", "cancelled"]) -> None:
         if turn.finalized:
             return
@@ -535,6 +601,7 @@ class ClientSession:
                 mode=turn.mode,
                 status="completed",
             )
+            self._schedule_bg_extraction(turn.session_id, turn.user_text, full_reply)
         elif status == "cancelled" and turn.has_partial_output() and full_reply:
             db.add_message(
                 role="assistant",
@@ -682,6 +749,11 @@ class ClientSession:
         db = self.manager.db
         facts = db.list_facts()
         companion_state = db.get_companion_state()
+        summaries = db.get_recent_session_summaries(limit=2)
+        prior_summary = next(
+            (s["summary"] for s in summaries if s["session_id"] != turn.session_id),
+            None,
+        )
 
         try:
             if turn.is_greeting:
@@ -690,6 +762,7 @@ class ClientSession:
                     facts=facts,
                     away_ms=away_ms or 0,
                     companion_state=companion_state,
+                    last_summary=prior_summary,
                 )
             elif turn.is_proactive and turn.proactive_type is not None:
                 built = self.manager.prompt_builder.build_proactive_messages(
@@ -706,6 +779,7 @@ class ClientSession:
                     recent_messages_desc=recent,
                     current_user_text=turn.user_text,
                     companion_state=companion_state,
+                    last_summary=prior_summary,
                 )
         except PromptBudgetError as exc:
             self._log(logging.ERROR, "Prompt budget error: %s", exc, turn_id=turn.turn_id)

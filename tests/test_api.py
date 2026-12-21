@@ -150,3 +150,18 @@ def test_proactive_settings_endpoint(tmp_path: Path) -> None:
         assert body["used_today"] == []
     finally:
         db.close()
+
+
+def test_summaries_endpoint_and_export(tmp_path: Path) -> None:
+    client, db = _make_client(tmp_path)
+    try:
+        db.upsert_session_summary("sess-1", "Planned Friday's presentation.")
+        r = client.get("/api/summaries")
+        assert r.status_code == 200
+        assert len(r.json()["summaries"]) == 1
+        assert r.json()["summaries"][0]["summary"] == "Planned Friday's presentation."
+
+        exp = client.get("/api/export").json()
+        assert len(exp["session_summaries"]) == 1
+    finally:
+        db.close()

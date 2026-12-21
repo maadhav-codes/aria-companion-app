@@ -151,6 +151,44 @@ class OllamaClient:
             payload["think"] = self.config.think
         return payload
 
+    async def chat_json(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        num_predict: int = 160,
+        timeout_s: float = 15.0,
+    ) -> dict[str, Any]:
+        """Non-streaming JSON chat helper for low-priority background extraction."""
+        payload: dict[str, Any] = {
+            "model": self.config.model,
+            "messages": messages,
+            "stream": False,
+            "format": "json",
+            "keep_alive": self.config.keep_alive,
+            "options": {
+                "num_ctx": self.config.num_ctx,
+                "num_predict": num_predict,
+                "temperature": 0.0,
+                "top_p": 0.9,
+            },
+        }
+        if self.config.think is not None:
+            payload["think"] = self.config.think
+        try:
+            resp = await self._client.post("/api/chat", json=payload, timeout=timeout_s)
+        except httpx.TimeoutException as exc:
+            raise OllamaTimeoutError(f"Ollama JSON request timed out: {exc}") from exc
+        except (httpx.ConnectError, httpx.NetworkError) as exc:
+            raise OllamaUnavailableError(f"Ollama JSON connection failed: {exc}") from exc
+        if resp.status_code >= 400:
+            raise OllamaUnavailableError(f"Ollama returned HTTP {resp.status_code}: {resp.text}")
+        body = resp.json()
+        content = (body.get("message") or {}).get("content", "")
+        if not isinstance(content, str) or not content.strip():
+            return {}
+        parsed = json.loads(content)
+        return parsed if isinstance(parsed, dict) else {}
+
     async def open_chat_stream(
         self,
         messages: list[dict[str, str]],

@@ -438,3 +438,120 @@ class Database:
                 """,
                 (proactive_type, day_key, ts),
             )
+
+    # --- Automatic fact deduplication & session summaries ---
+
+    @staticmethod
+    def _fact_tokens(text: str) -> set[str]:
+        return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) >= 3}
+
+    def upsert_fact_dedup(
+        self,
+        fact: str,
+        *,
+        max_facts_count: int = 50,
+        max_fact_chars: int = 200,
+    ) -> tuple[dict[str, Any] | None, bool]:
+        """Insert fact if novel, or update existing near-duplicate.
+
+        Returns (row_or_none, created_new).
+        """
+        cleaned = " ".join(fact.split()).strip()[:max_fact_chars]
+        if not cleaned:
+            return None, False
+        lowered = cleaned.lower()
+        new_tokens = self._fact_tokens(cleaned)
+
+        with self._lock, self.conn:
+            rows = self.conn.execute(
+                "SELECT id, fact, sort_order, updated_at FROM user_facts "
+                "ORDER BY sort_order ASC, id ASC;"
+            ).fetchall()
+            for r in rows:
+                existing_text = str(r["fact"]).strip()
+                if existing_text.lower() == lowered:
+                    return dict(r), False
+                if new_tokens:
+                    ex_tokens = self._fact_tokens(existing_text)
+                    if ex_tokens:
+                        union = len(new_tokens | ex_tokens)
+                        inter = len(new_tokens & ex_tokens)
+                        if union > 0 and (inter / union) >= 0.72:
+                            # Already represented closely; keep concise existing entry.
+                            return dict(r), False
+
+            if len(rows) >= max_facts_count:
+                return None, False
+
+            order_row = self.conn.execute(
+                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM user_facts;"
+            ).fetchone()
+            sort_order = int(order_row[0])
+            ts = now_ms()
+            cur = self.conn.execute(
+                "INSERT INTO user_facts (fact, sort_order, updated_at) VALUES (?, ?, ?);",
+                (cleaned, sort_order, ts),
+            )
+            created = self.conn.execute(
+                "SELECT id, fact, sort_order, updated_at FROM user_facts WHERE id = ?;",
+                (cur.lastrowid,),
+            ).fetchone()
+            return dict(created), True
+
+    def get_session_messages(self, session_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT role, content, created_at FROM messages
+                WHERE session_id = ?
+                ORDER BY created_at ASC, id ASC;
+                """,
+                (session_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def upsert_session_summary(
+        self,
+        session_id: str,
+        summary: str,
+        updated_at: int | None = None,
+    ) -> dict[str, Any]:
+        cleaned = " ".join(summary.split()).strip()[:320]
+        ts = now_ms() if updated_at is None else updated_at
+        with self._lock, self.conn:
+            self.conn.execute(
+                """
+                INSERT INTO session_summaries (session_id, summary, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    summary = excluded.summary,
+                    updated_at = excluded.updated_at;
+                """,
+                (session_id, cleaned, ts),
+            )
+            row = self.conn.execute(
+                "SELECT session_id, summary, updated_at FROM session_summaries "
+                "WHERE session_id = ?;",
+                (session_id,),
+            ).fetchone()
+            return dict(row)
+
+    def get_recent_session_summaries(self, limit: int = 5) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.conn.execute(
+                """
+                SELECT session_id, summary, updated_at FROM session_summaries
+                ORDER BY updated_at DESC
+                LIMIT ?;
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def has_session_summary(self, session_id: str) -> bool:
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT 1 FROM session_summaries WHERE session_id = ? LIMIT 1;",
+                (session_id,),
+            ).fetchone()
+            return row is not None

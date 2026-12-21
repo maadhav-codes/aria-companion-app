@@ -13,13 +13,13 @@ def test_wal_and_migration_idempotency(tmp_path: Path) -> None:
     db.connect()
     assert db_path.exists()
     assert db.get_journal_mode() == "wal"
-    assert db.get_user_version() == 3
+    assert db.get_user_version() == 4
     db.close()
 
     # Reconnect should be idempotent.
     db2 = Database(db_path)
     db2.connect()
-    assert db2.get_user_version() == 3
+    assert db2.get_user_version() == 4
     db2.close()
 
 
@@ -157,4 +157,19 @@ def test_companion_state_helpers_and_seeding(tmp_path: Path) -> None:
     db.log_proactive("time_comment", "2026-12-21")
     assert db.get_proactive_types_for_day("2026-12-21") == ["topic_callback", "time_comment"]
     assert db.get_proactive_types_for_day("2026-12-22") == []
+
+    # Fact dedup & session summaries
+    first, created1 = db.upsert_fact_dedup("Has a presentation on Friday")
+    assert created1 is True and first is not None
+    dup, created2 = db.upsert_fact_dedup("has a presentation on Friday")
+    assert created2 is False and dup is not None and dup["id"] == first["id"]
+    near, created3 = db.upsert_fact_dedup("Has presentation on Friday")
+    assert created3 is False and near is not None and near["id"] == first["id"]
+
+    db.upsert_session_summary("s1", "Talked about Friday's presentation.")
+    assert db.has_session_summary("s1") is True
+    assert db.has_session_summary("missing") is False
+    summaries = db.get_recent_session_summaries(limit=5)
+    assert len(summaries) == 1
+    assert summaries[0]["session_id"] == "s1"
     db.close()

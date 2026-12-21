@@ -215,6 +215,12 @@ async def get_proactive_settings(request: Request) -> dict[str, Any]:
     }
 
 
+@router.get("/summaries")
+async def list_summaries(request: Request) -> dict[str, Any]:
+    db = _get_db(request)
+    return {"summaries": db.get_recent_session_summaries(limit=10)}
+
+
 @router.get("/export")
 async def export_data(request: Request) -> dict[str, Any]:
     db = _get_db(request)
@@ -222,5 +228,6 @@ async def export_data(request: Request) -> dict[str, Any]:
         "messages": db.get_all_messages(),
         "facts": db.list_facts(),
         "companion_state": db.get_companion_state(),
+        "session_summaries": db.get_recent_session_summaries(limit=50),
         "exported_at": now_ms(),
     }

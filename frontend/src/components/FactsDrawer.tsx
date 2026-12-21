@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import type { Fact, FactsResponse } from '../types/ws';
+import type { Fact, FactsResponse, SessionSummary, SummariesResponse } from '../types/ws';
 
 interface FactsDrawerProps {
   open: boolean;
@@ -40,6 +40,7 @@ async function readApiError(res: Response): Promise<string> {
 export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [facts, setFacts] = useState<Fact[]>([]);
+  const [summaries, setSummaries] = useState<SessionSummary[]>([]);
   const [tokenUsage, setTokenUsage] = useState(0);
   const [tokenBudget, setTokenBudget] = useState(350);
   const [newFact, setNewFact] = useState('');
@@ -51,15 +52,22 @@ export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProp
 
   const loadFacts = useCallback(async () => {
     setError(null);
-    const res = await fetch('/api/facts');
-    if (!res.ok) {
-      setError(await readApiError(res));
+    const [factsRes, summariesRes] = await Promise.all([
+      fetch('/api/facts'),
+      fetch('/api/summaries'),
+    ]);
+    if (!factsRes.ok) {
+      setError(await readApiError(factsRes));
       return;
     }
-    const data = (await res.json()) as FactsResponse;
+    const data = (await factsRes.json()) as FactsResponse;
     setFacts(data.facts);
     setTokenUsage(data.token_usage);
     setTokenBudget(data.token_budget);
+    if (summariesRes.ok) {
+      const sdata = (await summariesRes.json()) as SummariesResponse;
+      setSummaries(sdata.summaries);
+    }
   }, []);
 
   useEffect(() => {
@@ -283,6 +291,9 @@ export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProp
 
         {/* Token budget bar */}
         <div className="border-b border-zinc-800/80 px-5 py-3">
+          <p className="mb-2 text-[11px] text-zinc-400">
+            Aria automatically extracts facts and session summaries in the background when idle.
+          </p>
           <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-400">Token budget</span>
             <span className={overBudget ? 'font-medium text-amber-400' : 'text-zinc-300'}>
@@ -295,6 +306,18 @@ export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProp
               style={{ width: `${pct}%` }}
             />
           </div>
+          {summaries.length > 0 && (
+            <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-2.5">
+              <p className="text-[11px] font-medium text-zinc-300">Recent sessions</p>
+              <ul className="mt-1.5 space-y-1 text-[11px] text-zinc-400">
+                {summaries.slice(0, 3).map((s) => (
+                  <li key={s.session_id} className="leading-snug">
+                    • {s.summary}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {overBudget && (
             <p className="mt-2 text-xs text-amber-300">
               Over budget: {excludedCount} lowest-priority fact{excludedCount === 1 ? '' : 's'} will

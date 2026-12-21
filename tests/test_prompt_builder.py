@@ -331,3 +331,15 @@ def test_proactive_rotation_and_prompt_builder() -> None:
     assert built.messages[1] == {"role": "user", "content": "(quiet moment)"}
     assert "sourdough" in built.messages[0]["content"]
     assert "Do not guess or hallucinate" in built.messages[0]["content"]
+
+
+def test_last_session_summary_in_facts_block() -> None:
+    res = build_facts_block(
+        [{"id": 1, "fact": "Lives in Ranchi", "sort_order": 0}],
+        max_tokens=100,
+        last_summary="Discussed preparing for Friday's presentation.",
+    )
+    assert "Last session summary: Discussed preparing for Friday's presentation." in res.block
+    assert "Lives in Ranchi" in res.block
+    assert res.included_count == 1
+    assert res.token_usage <= 100

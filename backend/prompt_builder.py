@@ -270,14 +270,23 @@ def build_familiarity_line(
 def build_facts_block(
     facts: list[dict[str, Any]],
     max_tokens: int = MAX_FACTS_TOKENS,
+    *,
+    last_summary: str | None = None,
 ) -> FactsBlockResult:
     """Format facts in sort_order until max_tokens fills; never silently drop."""
-    if not facts:
+    clean_summary = " ".join(last_summary.split()).strip() if last_summary else ""
+    if not facts and not clean_summary:
         return FactsBlockResult(block="", included_count=0, excluded_count=0, token_usage=0)
 
     ordered = sorted(facts, key=lambda f: (int(f.get("sort_order", 0)), int(f.get("id", 0))))
+    lines: list[str] = []
+    if clean_summary:
+        summary_line = f"  Last session summary: {clean_summary}"
+        if estimate_tokens(summary_line) <= max_tokens:
+            lines.append(summary_line)
+
     header = "  Known facts:"
-    lines = [header]
+    header_added = False
     included = 0
     excluded = 0
 
@@ -285,15 +294,19 @@ def build_facts_block(
         text = str(item["fact"]).strip()
         if not text:
             continue
-        candidate_lines = [*lines, f"    - {text}"]
+        candidate_lines = [*lines]
+        if not header_added:
+            candidate_lines.append(header)
+        candidate_lines.append(f"    - {text}")
         candidate_block = "\n".join(candidate_lines)
         if estimate_tokens(candidate_block) <= max_tokens:
             lines = candidate_lines
+            header_added = True
             included += 1
         else:
             excluded += 1
 
-    if included == 0:
+    if not lines:
         if excluded > 0:
             logger.warning(
                 "All %d user facts excluded due to facts token budget (%d)",
@@ -386,6 +399,7 @@ class PromptBuilder:
         mode: InteractionMode,
         facts: list[dict[str, Any]],
         companion_state: dict[str, Any] | None = None,
+        last_summary: str | None = None,
         now_dt: datetime | None = None,
     ) -> tuple[str, int, FactsBlockResult]:
         """Render system prompt and enforce separate base system + facts budgets."""
@@ -413,7 +427,11 @@ class PromptBuilder:
                 f"{base_tokens} > {self.max_system_tokens} tokens"
             )
 
-        facts_result = build_facts_block(facts, max_tokens=self.max_facts_tokens)
+        facts_result = build_facts_block(
+            facts,
+            max_tokens=self.max_facts_tokens,
+            last_summary=last_summary,
+        )
         if facts_result.block:
             full_prompt = f"{base_prompt}\n{facts_result.block}"
         else:
@@ -453,6 +471,7 @@ class PromptBuilder:
         recent_messages_desc: list[dict[str, Any]],
         current_user_text: str,
         companion_state: dict[str, Any] | None = None,
+        last_summary: str | None = None,
         now_dt: datetime | None = None,
     ) -> BuiltPrompt:
         """Exact 6-step prompt build order per Doc 07.
@@ -464,6 +483,7 @@ class PromptBuilder:
             mode=mode,
             facts=facts,
             companion_state=companion_state,
+            last_summary=last_summary,
             now_dt=now_dt,
         )
 
@@ -524,6 +544,7 @@ class PromptBuilder:
         facts: list[dict[str, Any]],
         away_ms: int,
         companion_state: dict[str, Any] | None = None,
+        last_summary: str | None = None,
         now_dt: datetime | None = None,
     ) -> BuiltPrompt:
         """Build ephemeral >6h greeting prompt ([system_msg + greeting_instruction] only)."""
@@ -531,6 +552,7 @@ class PromptBuilder:
             mode=mode,
             facts=facts,
             companion_state=companion_state,
+            last_summary=last_summary,
             now_dt=now_dt,
         )
         greeting_instruction = render_template(

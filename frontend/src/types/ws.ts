@@ -85,6 +85,16 @@ export interface HealthResponse {
   detail: Record<'ollama' | 'stt' | 'tts', string | null>;
 }
 
+export interface SessionSummary {
+  session_id: string;
+  summary: string;
+  updated_at: number;
+}
+
+export interface SummariesResponse {
+  summaries: SessionSummary[];
+}
+
 export interface ProactiveSettingsResponse {
   enabled: boolean;
   idle_timeout_minutes: number;
