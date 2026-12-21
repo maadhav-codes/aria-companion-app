@@ -16,6 +16,7 @@ from backend.workers.tts_worker import (
     check_phonemizer_data,
     float32_to_pcm16_bytes,
     normalize_kokoro_lang,
+    resolve_tts_speed,
 )
 
 
@@ -126,6 +127,34 @@ def test_tts_missing_phonemizer_raises_init_error(tmp_path: Path) -> None:
 
     assert normalize_kokoro_lang("en") == "en-us"
     assert normalize_kokoro_lang("en-gb") == "en-gb"
+
+
+async def test_tts_emotion_and_sleepy_prosody() -> None:
+    assert resolve_tts_speed(1.0, emotion="happy") == 1.05
+    assert resolve_tts_speed(1.0, emotion="surprised") == 1.06
+    assert resolve_tts_speed(1.0, emotion="shy") == 0.96
+    assert resolve_tts_speed(1.0, emotion="thoughtful") == 0.95
+    assert resolve_tts_speed(1.0, emotion="sad") == 0.92
+    assert resolve_tts_speed(1.0, emotion="sad", sleepy=True) == 0.87
+    assert resolve_tts_speed(1.0, emotion="neutral") == 1.0
+    # Clamping bounds
+    assert resolve_tts_speed(0.5, emotion="sad", sleepy=True) == 0.82
+    assert resolve_tts_speed(1.5, emotion="surprised") == 1.15
+
+    seen_speeds: list[float] = []
+
+    def fake_synth(_text: str, cfg) -> tuple[np.ndarray, int]:
+        seen_speeds.append(cfg.speed)
+        return np.zeros(120, dtype=np.float32), 24000
+
+    worker = TtsWorker(_cfg().tts, synth_fn=fake_synth)
+    try:
+        await worker.synthesize("Yay!", turn_id=1, speed=1.05)
+        await worker.synthesize("Aww...", turn_id=2, speed=0.87)
+        assert seen_speeds == [1.05, 0.87]
+        assert worker.config.speed == 1.0  # Original config untouched
+    finally:
+        worker.shutdown()
     assert len(float32_to_pcm16_bytes(np.array([0.0, 1.0], dtype=np.float32))) == 4
 
 

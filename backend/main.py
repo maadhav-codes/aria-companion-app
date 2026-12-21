@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -139,6 +140,23 @@ def create_app(
             health["ollama"] = "error"
             health["detail"]["ollama"] = str(exc)
             logger.error("Prompt startup budget FAILED: %s", exc)
+
+        # Warn if pre-generated backchannel clips don't match configured TTS voice.
+        bc_manifest = (
+            Path(cfg.paths.frontend_dist_dir) / "audio" / "backchannel" / "manifest.json"
+        )
+        if bc_manifest.is_file():
+            try:
+                bc_voice = json.loads(bc_manifest.read_text(encoding="utf-8")).get("voice")
+                if bc_voice and bc_voice != cfg.tts.voice:
+                    logger.warning(
+                        "Backchannel clips were generated for voice=%r, but config tts.voice=%r. "
+                        "Re-run: uv run python scripts/generate_backchannels.py",
+                        bc_voice,
+                        cfg.tts.voice,
+                    )
+            except Exception:
+                pass
 
         warmup_task: asyncio.Task[None] | None = None
         if enable_warmup:

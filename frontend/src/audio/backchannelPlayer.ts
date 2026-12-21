@@ -1,11 +1,18 @@
 export type BackchannelKind = 'mm' | 'hmm' | 'soft_laugh' | 'sigh';
 
-export const BACKCHANNEL_VOLUME = 0.14; // Well below TTS (1.0)
+export const BACKCHANNEL_VOLUME = 0.22; // Well below TTS (1.0)
 export const BACKCHANNEL_KINDS: readonly BackchannelKind[] = ['mm', 'hmm', 'soft_laugh', 'sigh'];
+export const BACKCHANNEL_URLS: Record<BackchannelKind, string> = {
+  mm: '/audio/backchannel/mm.wav',
+  hmm: '/audio/backchannel/hmm.wav',
+  soft_laugh: '/audio/backchannel/soft_laugh.wav',
+  sigh: '/audio/backchannel/sigh.wav',
+};
 
 /**
  * Lightweight, low-volume backchannel cue player (max 1 per turn).
- * - Uses gentle Web Audio API synthesis so it works with zero asset downloads or TTS contention.
+ * - Preloads real Kokoro af_heart voice clips from /audio/backchannel/*.wav when available.
+ * - Falls back cleanly to gentle Web Audio API synthesis if a clip is not yet decoded.
  * - Immediately stops whenever TTS playback starts or a turn cancels so it never overlaps speech.
  */
 export class BackchannelPlayer {
@@ -13,11 +20,35 @@ export class BackchannelPlayer {
   private ownsContext = false;
   private activeNodes: AudioNode[] = [];
   private activeGain: GainNode | null = null;
+  private bufferCache: Partial<Record<BackchannelKind, AudioBuffer>> = {};
+  private rawCache: Partial<Record<BackchannelKind, ArrayBuffer>> = {};
+  private rawPrefetchStarted = false;
+  private preloadStarted = false;
   private lastPlayedTurnKey: string | null = null;
   private volume: number;
 
   constructor(volume: number = BACKCHANNEL_VOLUME) {
     this.volume = volume;
+    if (typeof fetch === 'function') {
+      void this.prefetchRawClips();
+    }
+  }
+
+  private async prefetchRawClips(): Promise<void> {
+    if (this.rawPrefetchStarted) return;
+    this.rawPrefetchStarted = true;
+    await Promise.all(
+      BACKCHANNEL_KINDS.map(async (kind) => {
+        if (this.rawCache[kind] || this.bufferCache[kind]) return;
+        try {
+          const res = await fetch(BACKCHANNEL_URLS[kind]);
+          if (!res.ok) return;
+          this.rawCache[kind] = await res.arrayBuffer();
+        } catch {
+          // Fall back gracefully to gentle Web Audio synthesis.
+        }
+      })
+    );
   }
 
   public setContext(ctx: AudioContext | null): void {
@@ -28,6 +59,36 @@ export class BackchannelPlayer {
     }
     this.ctx = ctx;
     this.ownsContext = false;
+    this.preloadStarted = false;
+    if (ctx && typeof fetch === 'function') {
+      void this.preloadClips(ctx);
+    }
+  }
+
+  private async preloadClips(ctx: AudioContext): Promise<void> {
+    if (this.preloadStarted) return;
+    this.preloadStarted = true;
+    await this.prefetchRawClips();
+    await Promise.all(
+      BACKCHANNEL_KINDS.map(async (kind) => {
+        if (this.bufferCache[kind]) return;
+        try {
+          let bytes = this.rawCache[kind];
+          if (!bytes) {
+            const res = await fetch(BACKCHANNEL_URLS[kind]);
+            if (!res.ok) return;
+            bytes = await res.arrayBuffer();
+          }
+          // Copy slice so decodeAudioData detaching doesn't corrupt rawCache.
+          const decoded = await ctx.decodeAudioData(bytes.slice(0));
+          if (this.ctx === ctx) {
+            this.bufferCache[kind] = decoded;
+          }
+        } catch {
+          // Fall back gracefully to gentle Web Audio synthesis.
+        }
+      })
+    );
   }
 
   public get lastTurnKey(): string | null {
@@ -95,6 +156,18 @@ export class BackchannelPlayer {
     master.gain.setValueAtTime(0.0001, now);
     master.connect(ctx.destination);
     this.activeGain = master;
+
+    // Prefer real pre-generated Kokoro af_heart voice clip when loaded.
+    const cached = this.bufferCache[kind];
+    if (cached) {
+      const src = ctx.createBufferSource();
+      src.buffer = cached;
+      src.connect(master);
+      master.gain.setValueAtTime(this.volume, now);
+      src.start(now);
+      this.activeNodes = [src, master];
+      return true;
+    }
 
     if (kind === 'sigh') {
       // Soft filtered breath noise

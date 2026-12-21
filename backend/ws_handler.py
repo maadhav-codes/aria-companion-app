@@ -26,6 +26,7 @@ from backend.prompt_builder import (
     PromptBudgetError,
     PromptBuilder,
     current_day_key,
+    is_sleepy_hour,
     select_next_proactive_type,
 )
 from backend.schemas import (
@@ -55,7 +56,7 @@ from backend.schemas import (
 )
 from backend.topic_extractor import extract_topics_from_messages
 from backend.workers.stt_worker import SttEmptyError, SttFailedError, SttWorker
-from backend.workers.tts_worker import TtsError, TtsWorker
+from backend.workers.tts_worker import TtsError, TtsWorker, resolve_tts_speed
 
 logger = logging.getLogger(__name__)
 
@@ -691,6 +692,9 @@ class ClientSession:
         turn: ActiveTurn,
         queue: asyncio.Queue[Clause | None],
     ) -> None:
+        active_emotion: str | None = None
+        base_speed = self.manager.config.tts.speed
+        sleepy = is_sleepy_hour()
         while True:
             clause = await queue.get()
             if clause is None:
@@ -703,12 +707,17 @@ class ClientSession:
             if not await self._wait_for_audio_window(turn):
                 return
 
+            if clause.emotion is not None:
+                active_emotion = clause.emotion
+            speed = resolve_tts_speed(base_speed, emotion=active_emotion, sleepy=sleepy)
+
             turn.state = "tts"
             try:
                 result = await self.manager.tts_worker.synthesize(
                     clause.tts_text,
                     turn_id=turn.turn_id,
                     is_active=self._is_turn_active,
+                    speed=speed,
                 )
             except TtsError as exc:
                 self._log(logging.ERROR, "TTS failed on turn: %s", exc, turn_id=turn.turn_id)

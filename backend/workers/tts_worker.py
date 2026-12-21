@@ -15,6 +15,33 @@ from backend.config import TtsConfig
 
 logger = logging.getLogger(__name__)
 
+EMOTION_SPEED_OFFSETS: dict[str, float] = {
+    "happy": 0.05,
+    "surprised": 0.06,
+    "thoughtful": -0.05,
+    "shy": -0.04,
+    "sad": -0.08,
+    "neutral": 0.0,
+}
+SLEEPY_SPEED_OFFSET = -0.05
+MIN_TTS_SPEED = 0.82
+MAX_TTS_SPEED = 1.15
+
+
+def resolve_tts_speed(
+    base_speed: float,
+    *,
+    emotion: str | None = None,
+    sleepy: bool = False,
+) -> float:
+    """Compute subtle Kokoro speed variation from active emotion and sleepy hours."""
+    delta = 0.0
+    if emotion:
+        delta += EMOTION_SPEED_OFFSETS.get(emotion.strip().lower(), 0.0)
+    if sleepy:
+        delta += SLEEPY_SPEED_OFFSET
+    return round(max(MIN_TTS_SPEED, min(MAX_TTS_SPEED, base_speed + delta)), 3)
+
 
 class TtsError(RuntimeError):
     code = "tts_failed"
@@ -123,12 +150,18 @@ class TtsWorker:
         text: str,
         turn_id: int,
         is_active: Callable[[int], bool] | None,
+        speed: float | None = None,
     ) -> tuple[bytes, int] | None:
         if is_active is not None and not is_active(turn_id):
             return None
         fn = self._synth_fn or self._default_synth
+        effective_cfg = (
+            self.config.model_copy(update={"speed": speed})
+            if speed is not None and speed != self.config.speed
+            else self.config
+        )
         try:
-            samples, sample_rate = fn(text, self.config)
+            samples, sample_rate = fn(text, effective_cfg)
             pcm_bytes = float32_to_pcm16_bytes(samples)
         except TtsError:
             raise
@@ -145,13 +178,16 @@ class TtsWorker:
         *,
         turn_id: int,
         is_active: Callable[[int], bool] | None = None,
+        speed: float | None = None,
     ) -> tuple[bytes, int] | None:
         """Synthesize text into (s16le PCM bytes, sample_rate) off the event loop.
 
         Returns None if the turn became stale before or during synthesis.
         """
         loop = asyncio.get_running_loop()
-        result = await loop.run_in_executor(self._executor, self._run_job, text, turn_id, is_active)
+        result = await loop.run_in_executor(
+            self._executor, self._run_job, text, turn_id, is_active, speed
+        )
         if is_active is not None and not is_active(turn_id):
             return None
         return result
