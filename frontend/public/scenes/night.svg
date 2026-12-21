@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14182a"/>
+      <stop offset="65%" stop-color="#101321"/>
+      <stop offset="100%" stop-color="#0b0c14"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#090d20"/>
+      <stop offset="60%" stop-color="#162042"/>
+      <stop offset="100%" stop-color="#22305a"/>
+    </linearGradient>
+    <radialGradient id="lampglow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#f7c873" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#f7c873" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#wall)"/>
+  <!-- Window -->
+  <rect x="110" y="90" width="420" height="390" rx="14" fill="#0d101c"/>
+  <rect x="128" y="108" width="384" height="354" rx="8" fill="url(#sky)"/>
+  <!-- Moon -->
+  <circle cx="405" cy="185" r="36" fill="#f3e9c8"/>
+  <circle cx="420" cy="176" r="32" fill="#111834"/>
+  <!-- Stars -->
+  <circle cx="195" cy="160" r="2.5" fill="#fff7d6" opacity="0.9"/>
+  <circle cx="255" cy="215" r="2" fill="#fff7d6" opacity="0.75"/>
+  <circle cx="320" cy="145" r="2.5" fill="#e6edff" opacity="0.85"/>
+  <circle cx="180" cy="340" r="1.8" fill="#e6edff" opacity="0.65"/>
+  <circle cx="455" cy="315" r="2.2" fill="#fff7d6" opacity="0.8"/>
+  <circle cx="290" cy="380" r="1.8" fill="#e6edff" opacity="0.7"/>
+  <!-- Window mullions -->
+  <rect x="316" y="108" width="8" height="354" fill="#181c2e"/>
+  <rect x="128" y="280" width="384" height="8" fill="#181c2e"/>
+  <!-- Curtains -->
+  <path d="M90 80 L155 80 Q135 280 165 500 L85 500 Z" fill="#23283f" opacity="0.92"/>
+  <path d="M550 80 L485 80 Q505 280 475 500 L555 500 Z" fill="#23283f" opacity="0.92"/>
+  <!-- Cozy warm desk lamp glow -->
+  <circle cx="980" cy="540" r="280" fill="url(#lampglow)"/>
+  <!-- Shelf & plant -->
+  <rect x="820" y="250" width="260" height="14" rx="4" fill="#20253a"/>
+  <rect x="860" y="190" width="52" height="60" rx="8" fill="#323850"/>
+  <path d="M886 190 Q860 140 845 120 M886 190 Q890 125 905 110 M886 190 Q918 148 935 135" stroke="#2f5246" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <!-- Desk & Lamp -->
+  <rect x="0" y="700" width="1200" height="200" fill="#101320"/>
+  <rect x="0" y="692" width="1200" height="12" fill="#21273d"/>
+  <rect x="955" y="678" width="50" height="14" rx="4" fill="#303547"/>
+  <rect x="976" y="572" width="8" height="106" fill="#303547"/>
+  <path d="M932 572 L1028 572 L1012 522 L948 522 Z" fill="#f0c26b"/>
+</svg>

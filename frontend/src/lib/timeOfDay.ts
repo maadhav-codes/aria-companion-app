@@ -1,4 +1,22 @@
 export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
+export type SceneOverride = 'auto' | TimeOfDay;
+
+export const SCENE_LIST: readonly TimeOfDay[] = ['morning', 'afternoon', 'evening', 'night'];
+
+export const SCENE_IMAGE_URL: Record<TimeOfDay, string> = {
+  morning: '/scenes/morning.svg',
+  afternoon: '/scenes/afternoon.svg',
+  evening: '/scenes/evening.svg',
+  night: '/scenes/night.svg',
+};
+
+export const SCENE_LABEL: Record<SceneOverride, string> = {
+  auto: 'Auto',
+  morning: 'Morning',
+  afternoon: 'Day',
+  evening: 'Evening',
+  night: 'Night',
+};
 
 export function getTimeOfDay(date: Date = new Date()): TimeOfDay {
   const hour = date.getHours();

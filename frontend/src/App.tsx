@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AudioPlayer } from './audio/audioPlayer';
+import { BackchannelPlayer, pickBackchannelKind } from './audio/backchannelPlayer';
 import { PttRecorder } from './audio/pttController';
 import { VadController } from './audio/vadController';
 import { AvatarCanvas, type AvatarHandle } from './components/AvatarCanvas';
@@ -8,11 +9,15 @@ import { FactsDrawer } from './components/FactsDrawer';
 import { StatusBadges, type ComponentStatuses } from './components/StatusBadges';
 import { MAGIC_UTTERANCE, UTTERANCE_SAMPLE_RATE, encodeAudioFrame } from './lib/audioFrame';
 import {
+  SCENE_IMAGE_URL,
+  SCENE_LABEL,
+  SCENE_LIST,
   TIME_OF_DAY_BACKGROUND,
   TIME_OF_DAY_BADGE,
   formatTimeOfDayBadge,
   getTimeOfDay,
   isSleepyHour,
+  type SceneOverride,
 } from './lib/timeOfDay';
 import { AriaWsClient, type ConnectionState } from './lib/wsClient';
 import type { InteractionMode, ProactiveSettingsResponse, ServerMessage } from './types/ws';
@@ -42,6 +47,31 @@ export default function App() {
     }
   });
   const [proactiveIdleMinutes, setProactiveIdleMinutes] = useState<number>(10);
+  const [sceneOverride, setSceneOverride] = useState<SceneOverride>(() => {
+    try {
+      const saved = window.localStorage.getItem('aria_scene_override');
+      if (
+        saved === 'auto' ||
+        saved === 'morning' ||
+        saved === 'afternoon' ||
+        saved === 'evening' ||
+        saved === 'night'
+      ) {
+        return saved;
+      }
+      return 'auto';
+    } catch {
+      return 'auto';
+    }
+  });
+  const [backchannelEnabled, setBackchannelEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('aria_backchannel_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [nowDate, setNowDate] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -50,7 +80,24 @@ export default function App() {
   }, []);
 
   const timeOfDay = getTimeOfDay(nowDate);
+  const activeScene = sceneOverride === 'auto' ? timeOfDay : sceneOverride;
   const sleepy = isSleepyHour(nowDate);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('aria_scene_override', sceneOverride);
+    } catch {
+      // ignore storage errors
+    }
+  }, [sceneOverride]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('aria_backchannel_enabled', String(backchannelEnabled));
+    } catch {
+      // ignore storage errors
+    }
+  }, [backchannelEnabled]);
 
   useEffect(() => {
     avatarRef.current?.setMood(timeOfDay);
@@ -60,9 +107,12 @@ export default function App() {
   const clientRef = useRef<AriaWsClient | null>(null);
   const avatarRef = useRef<AvatarHandle | null>(null);
   const playerRef = useRef<AudioPlayer | null>(null);
+  const backchannelRef = useRef<BackchannelPlayer | null>(null);
   const vadRef = useRef<VadController | null>(null);
   const pttRef = useRef<PttRecorder | null>(null);
   const modeRef = useRef<InteractionMode>(mode);
+  const backchannelEnabledRef = useRef(backchannelEnabled);
+  const sleepyRef = useRef(sleepy);
   const pendingEmotionRef = useRef<string | undefined>(undefined);
   const lastSpeechTsRef = useRef<number | null>(null);
   const hasVoiceAudioRef = useRef(false);
@@ -80,6 +130,8 @@ export default function App() {
   const activeServerMsgIdRef = useRef<string | null>(null);
 
   modeRef.current = mode;
+  backchannelEnabledRef.current = backchannelEnabled;
+  sleepyRef.current = sleepy;
   proactiveEnabledRef.current = proactiveEnabled;
   proactiveIdleMinutesRef.current = proactiveIdleMinutes;
   audioUnlockedRef.current = audioUnlocked;
@@ -179,6 +231,7 @@ export default function App() {
   }, [proactiveEnabled, proactiveIdleMinutes, scheduleProactiveTimer]);
 
   const stopLocalPlayback = useCallback((nextAvatarState: 'idle' | 'listening') => {
+    backchannelRef.current?.stop();
     playerRef.current?.stopAll();
     vadRef.current?.setSpeakingMode(false);
     avatarRef.current?.cancelNeutralReset();
@@ -210,6 +263,16 @@ export default function App() {
     avatarRef.current?.notifyUserActivity();
     resetProactiveIdle();
     avatarRef.current?.setState('thinking');
+    if (backchannelEnabledRef.current && audioUnlockedRef.current) {
+      const ctx = playerRef.current?.getAudioContext() ?? null;
+      if (ctx) {
+        backchannelRef.current?.setContext(ctx);
+      }
+      backchannelRef.current?.playOnceForTurn(
+        `turn-${turnId}`,
+        pickBackchannelKind(sleepyRef.current)
+      );
+    }
   }, [resetProactiveIdle]);
 
   const handleUnlockAudio = useCallback(() => {
@@ -217,6 +280,7 @@ export default function App() {
     if (!player) return;
     void player.unlock().then((ok) => {
       if (ok) {
+        backchannelRef.current?.setContext(player.getAudioContext());
         avatarRef.current?.setAnalyser(player.getAnalyser(), player.isPlaying);
       }
     });
@@ -399,6 +463,7 @@ export default function App() {
         avatarRef.current?.setEmotion(tag);
       },
       onPlaybackStart: (turnId, firstAudioOutTs) => {
+        backchannelRef.current?.stop();
         avatarRef.current?.setAnalyser(player.getAnalyser(), player.isPlaying);
         avatarRef.current?.setState('speaking');
         vadRef.current?.setSpeakingMode(true);
@@ -421,6 +486,8 @@ export default function App() {
       },
     });
     playerRef.current = player;
+    const backchannel = new BackchannelPlayer();
+    backchannelRef.current = backchannel;
 
     const ptt = new PttRecorder({
       onStart: () => {
@@ -450,6 +517,8 @@ export default function App() {
       client.disconnect();
       clientRef.current = null;
       playerRef.current = null;
+      backchannel.dispose();
+      backchannelRef.current = null;
       pttRef.current = null;
     };
   }, [handleBargeIn, handleServerMessage, sendUtterance]);
@@ -569,6 +638,16 @@ export default function App() {
     avatarRef.current?.notifyUserActivity();
     resetProactiveIdle();
     avatarRef.current?.setState('thinking');
+    if (mode === 'text2speech' && backchannelEnabledRef.current && audioUnlockedRef.current) {
+      const ctx = playerRef.current?.getAudioContext() ?? null;
+      if (ctx) {
+        backchannelRef.current?.setContext(ctx);
+      }
+      backchannelRef.current?.playOnceForTurn(
+        `turn-${turnId}`,
+        pickBackchannelKind(sleepyRef.current)
+      );
+    }
     setMessages((prev) => [
       ...prev,
       { id: `user-${turnId}`, role: 'user', content: text, status: 'completed' },
@@ -585,16 +664,54 @@ export default function App() {
     <main className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
       {/* Left pane: Live2D Hiyori viewport */}
       <section
-        className={`relative hidden flex-1 border-r border-zinc-800/80 transition-colors duration-700 md:flex ${TIME_OF_DAY_BACKGROUND[timeOfDay]}`}
+        className={`relative hidden flex-1 overflow-hidden border-r border-zinc-800/80 transition-colors duration-700 md:flex ${TIME_OF_DAY_BACKGROUND[activeScene]}`}
         aria-label="Avatar viewport"
-        data-time-of-day={timeOfDay}
+        data-time-of-day={activeScene}
       >
-        <span
-          className={`pointer-events-none absolute top-4 left-4 z-10 rounded-full border px-2.5 py-0.5 text-[11px] font-medium backdrop-blur ${TIME_OF_DAY_BADGE[timeOfDay]}`}
-        >
-          {formatTimeOfDayBadge(nowDate)}
-        </span>
-        <AvatarCanvas ref={avatarRef} />
+        {/* Stacked room scene layers for smooth crossfade without reloading Live2D */}
+        {SCENE_LIST.map((scene) => (
+          <img
+            key={scene}
+            src={SCENE_IMAGE_URL[scene]}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-700"
+            style={{ opacity: activeScene === scene ? 0.92 : 0 }}
+          />
+        ))}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-zinc-950/60 via-transparent to-zinc-950/35" />
+
+        <div className="absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2">
+          <span
+            className={`pointer-events-none rounded-full border px-2.5 py-0.5 text-[11px] font-medium backdrop-blur ${TIME_OF_DAY_BADGE[activeScene]}`}
+          >
+            {sceneOverride === 'auto' ? formatTimeOfDayBadge(nowDate) : SCENE_LABEL[activeScene]}
+          </span>
+          <div
+            className="flex items-center gap-0.5 rounded-full border border-zinc-700/70 bg-zinc-950/65 p-0.5 backdrop-blur"
+            role="group"
+            aria-label="Background scene"
+          >
+            {(['auto', ...SCENE_LIST] as SceneOverride[]).map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => setSceneOverride(opt)}
+                aria-pressed={sceneOverride === opt}
+                className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                  sceneOverride === opt
+                    ? 'bg-zinc-100 text-zinc-900'
+                    : 'text-zinc-300 hover:bg-zinc-800/80 hover:text-white'
+                }`}
+              >
+                {SCENE_LABEL[opt]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="relative z-[1] h-full w-full">
+          <AvatarCanvas ref={avatarRef} />
+        </div>
       </section>
 
       {/* Right pane: Chat & Controls */}
@@ -611,7 +728,20 @@ export default function App() {
             </div>
             <StatusBadges connection={connection} statuses={statuses} />
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setBackchannelEnabled((v) => !v)}
+              aria-pressed={backchannelEnabled}
+              title="Play subtle mm/hmm cues while thinking (never overlaps TTS)"
+              className={`rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+                backchannelEnabled
+                  ? 'border-sky-500/40 bg-sky-950/40 text-sky-200 hover:bg-sky-900/50'
+                  : 'border-zinc-700/80 bg-zinc-900 text-zinc-400 hover:bg-zinc-800'
+              }`}
+            >
+              Cues: {backchannelEnabled ? 'On' : 'Off'}
+            </button>
             <button
               type="button"
               onClick={() => setProactiveEnabled((v) => !v)}

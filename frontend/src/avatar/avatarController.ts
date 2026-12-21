@@ -11,6 +11,13 @@ import {
   type IdleMood,
 } from './idleLife';
 import {
+  TAP_REACTION_DISPLAY_MS,
+  canTriggerTap,
+  pickTapReaction,
+  resolveHitArea,
+  type TapReaction,
+} from './tapReactions';
+import {
   AVATAR_TIMING,
   DEFAULT_RMS_CONFIG,
   EMOTION_PRESETS,
@@ -37,6 +44,7 @@ export interface AvatarControllerOptions {
   onStateChange?: (state: AvatarState) => void;
   onReady?: (paramCount: number) => void;
   onError?: (message: string) => void;
+  onTapReaction?: (reaction: TapReaction | null) => void;
 }
 
 /**
@@ -55,6 +63,7 @@ export class AvatarController {
   private readonly onStateChange?: (state: AvatarState) => void;
   private readonly onReady?: (paramCount: number) => void;
   private readonly onError?: (message: string) => void;
+  private readonly onTapReaction?: (reaction: TapReaction | null) => void;
 
   private app: PIXI.Application | null = null;
   private model: Live2DModel | null = null;
@@ -78,6 +87,8 @@ export class AvatarController {
   private yawnTimer: ReturnType<typeof setTimeout> | null = null;
   private yawnActive = false;
   private yawnProgress = 0;
+  private lastTapMs = -Infinity;
+  private tapReactionTimer: ReturnType<typeof setTimeout> | null = null;
 
   private thinkingBlend = 0;
   private listeningBlend = 0;
@@ -106,6 +117,7 @@ export class AvatarController {
     this.onStateChange = options.onStateChange;
     this.onReady = options.onReady;
     this.onError = options.onError;
+    this.onTapReaction = options.onTapReaction;
   }
 
   public async init(): Promise<void> {
@@ -333,11 +345,48 @@ export class AvatarController {
     }, nextYawnDelayMs());
   }
 
+  public triggerTap(normX: number, normY: number): TapReaction | null {
+    if (this.destroyed || !this.model) return null;
+    const area = resolveHitArea(normX, normY);
+    if (!area) return null;
+    const now = performance.now();
+    if (!canTriggerTap(this.lastTapMs, now, this.state)) return null;
+
+    this.lastTapMs = now;
+    this.notifyUserActivity();
+    const reaction = pickTapReaction(area, this.mood);
+    if (!this.reducedMotion) {
+      void this.model.motion(reaction.motionGroup, reaction.motionIndex);
+    }
+    this.setEmotion(reaction.emotion);
+    this.clearTapReaction();
+    this.onTapReaction?.(reaction);
+    this.tapReactionTimer = setTimeout(() => {
+      this.tapReactionTimer = null;
+      this.onTapReaction?.(null);
+      if (this.state === 'idle' && this.activeEmotion === reaction.emotion) {
+        this.activeEmotion = 'neutral';
+        this.targetEmotion = 'neutral';
+        this.lastEmotionChangeMs = performance.now();
+      }
+    }, TAP_REACTION_DISPLAY_MS);
+    return reaction;
+  }
+
+  private clearTapReaction(): void {
+    if (this.tapReactionTimer !== null) {
+      clearTimeout(this.tapReactionTimer);
+      this.tapReactionTimer = null;
+    }
+    this.onTapReaction?.(null);
+  }
+
   public setState(next: AvatarState): void {
     if (this.state === next) return;
     if (next === 'thinking' || next === 'listening' || next === 'speaking') {
       this.cancelNeutralReset();
       this.clearIdleTimers();
+      this.clearTapReaction();
       this.exitSleepyMode();
       this.lastActivityMs = performance.now();
     }
@@ -584,6 +633,7 @@ export class AvatarController {
     this.destroyed = true;
     this.cancelNeutralReset();
     this.clearIdleTimers();
+    this.clearTapReaction();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     window.removeEventListener('pointermove', this.handlePointerMove);

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#31222b"/>
+      <stop offset="65%" stop-color="#221922"/>
+      <stop offset="100%" stop-color="#141117"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3c2f5c"/>
+      <stop offset="45%" stop-color="#b85b6a"/>
+      <stop offset="80%" stop-color="#f28c5c"/>
+      <stop offset="100%" stop-color="#ffd08a"/>
+    </linearGradient>
+    <radialGradient id="lampglow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#ffbe6b" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ffbe6b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#wall)"/>
+  <!-- Window -->
+  <rect x="110" y="90" width="420" height="390" rx="14" fill="#1c151d"/>
+  <rect x="128" y="108" width="384" height="354" rx="8" fill="url(#sky)"/>
+  <circle cx="320" cy="405" r="64" fill="#ffcf7d" opacity="0.9"/>
+  <!-- Sunset clouds -->
+  <ellipse cx="225" cy="240" rx="68" ry="16" fill="#ffaa80" opacity="0.48"/>
+  <ellipse cx="420" cy="295" rx="74" ry="14" fill="#ffbd85" opacity="0.45"/>
+  <!-- Window mullions -->
+  <rect x="316" y="108" width="8" height="354" fill="#2a1e26"/>
+  <rect x="128" y="280" width="384" height="8" fill="#2a1e26"/>
+  <!-- Curtains -->
+  <path d="M90 80 L155 80 Q135 280 165 500 L85 500 Z" fill="#462f3b" opacity="0.9"/>
+  <path d="M550 80 L485 80 Q505 280 475 500 L555 500 Z" fill="#462f3b" opacity="0.9"/>
+  <!-- Warm desk lamp glow -->
+  <circle cx="980" cy="540" r="240" fill="url(#lampglow)"/>
+  <!-- Shelf & plant -->
+  <rect x="820" y="250" width="260" height="14" rx="4" fill="#3a2930"/>
+  <rect x="860" y="190" width="52" height="60" rx="8" fill="#6b4440"/>
+  <path d="M886 190 Q860 140 845 120 M886 190 Q890 125 905 110 M886 190 Q918 148 935 135" stroke="#486852" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <!-- Desk & Lamp -->
+  <rect x="0" y="700" width="1200" height="200" fill="#1d151b"/>
+  <rect x="0" y="692" width="1200" height="12" fill="#382830"/>
+  <rect x="955" y="678" width="50" height="14" rx="4" fill="#47373c"/>
+  <rect x="976" y="572" width="8" height="106" fill="#47373c"/>
+  <path d="M932 572 L1028 572 L1012 522 L948 522 Z" fill="#e6a96b"/>
+</svg>

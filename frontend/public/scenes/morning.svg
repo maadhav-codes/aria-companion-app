@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3b2f2f"/>
+      <stop offset="60%" stop-color="#2a2224"/>
+      <stop offset="100%" stop-color="#181519"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7aa6d6"/>
+      <stop offset="55%" stop-color="#f5c28b"/>
+      <stop offset="100%" stop-color="#ffe5b4"/>
+    </linearGradient>
+    <linearGradient id="sunbeam" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#ffdca2" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffdca2" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#wall)"/>
+  <!-- Window -->
+  <rect x="110" y="90" width="420" height="390" rx="14" fill="#1e1b1f"/>
+  <rect x="128" y="108" width="384" height="354" rx="8" fill="url(#sky)"/>
+  <circle cx="320" cy="360" r="68" fill="#fff0c8" opacity="0.85"/>
+  <!-- Clouds -->
+  <ellipse cx="220" cy="220" rx="58" ry="18" fill="#fff7e6" opacity="0.55"/>
+  <ellipse cx="420" cy="185" rx="64" ry="16" fill="#fff7e6" opacity="0.45"/>
+  <!-- Window mullions -->
+  <rect x="316" y="108" width="8" height="354" fill="#2c2426"/>
+  <rect x="128" y="280" width="384" height="8" fill="#2c2426"/>
+  <!-- Curtains -->
+  <path d="M90 80 L155 80 Q135 280 165 500 L85 500 Z" fill="#594647" opacity="0.88"/>
+  <path d="M550 80 L485 80 Q505 280 475 500 L555 500 Z" fill="#594647" opacity="0.88"/>
+  <!-- Sunbeam -->
+  <polygon points="128,108 512,108 980,900 320,900" fill="url(#sunbeam)"/>
+  <!-- Shelf & plant -->
+  <rect x="820" y="250" width="260" height="14" rx="4" fill="#3a2d2b"/>
+  <rect x="860" y="190" width="52" height="60" rx="8" fill="#705147"/>
+  <path d="M886 190 Q860 140 845 120 M886 190 Q890 125 905 110 M886 190 Q918 148 935 135" stroke="#4f7a5a" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <!-- Desk silhouette -->
+  <rect x="0" y="700" width="1200" height="200" fill="#201a1c"/>
+  <rect x="0" y="692" width="1200" height="12" fill="#3b2f2e"/>
+  <!-- Coffee mug -->
+  <rect x="940" y="646" width="42" height="46" rx="8" fill="#d9c6b8"/>
+  <path d="M982 658 Q1000 662 982 680" stroke="#d9c6b8" stroke-width="5" fill="none"/>
+  <path d="M952 634 Q948 620 956 608 M968 634 Q964 618 972 606" stroke="#fff3e0" stroke-width="3" opacity="0.45" fill="none" stroke-linecap="round"/>
+</svg>

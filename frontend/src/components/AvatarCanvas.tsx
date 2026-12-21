@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { AvatarController } from '../avatar/avatarController';
 import type { IdleMood } from '../avatar/idleLife';
 import type { AvatarState } from '../avatar/parameterMap';
+import type { TapReaction } from '../avatar/tapReactions';
 
 const DEFAULT_MODEL_URL = '/live2d/Hiyori/hiyori_free_t08.model3.json';
 
@@ -37,6 +38,7 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [avatarState, setAvatarState] = useState<AvatarState>('idle');
+  const [tapLine, setTapLine] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useImperativeHandle(
@@ -67,6 +69,7 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
       modelUrl,
       onStateChange: (s) => setAvatarState(s),
       onReady: () => setStatus('ready'),
+      onTapReaction: (reaction: TapReaction | null) => setTapLine(reaction ? reaction.line : null),
       onError: (msg) => {
         setStatus('error');
         setErrorMessage(msg);
@@ -81,9 +84,29 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
     };
   }, [modelUrl, attempt]);
 
+  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const normX = (e.clientX - rect.left) / rect.width;
+    const normY = (e.clientY - rect.top) / rect.height;
+    controllerRef.current?.triggerTap(normX, normY);
+  };
+
   return (
-    <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
+    <div
+      className="relative flex h-full w-full cursor-pointer items-center justify-center overflow-hidden"
+      onClick={handleCanvasClick}
+    >
       <div ref={containerRef} className="h-full w-full" />
+
+      {tapLine && (
+        <div
+          role="status"
+          className="pointer-events-none absolute top-16 left-1/2 z-20 max-w-xs -translate-x-1/2 rounded-2xl border border-zinc-700/80 bg-zinc-950/85 px-4 py-2 text-center text-xs font-medium text-zinc-100 shadow-lg backdrop-blur"
+        >
+          {tapLine}
+        </div>
+      )}
 
       {status === 'ready' && (
         <span

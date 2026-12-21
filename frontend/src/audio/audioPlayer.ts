@@ -61,6 +61,10 @@ export class AudioPlayer {
     return this.analyser;
   }
 
+  public getAudioContext(): AudioContext | null {
+    return this.ctx;
+  }
+
   public ensureContext(): AudioContext {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
