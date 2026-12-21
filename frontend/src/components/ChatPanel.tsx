@@ -154,10 +154,10 @@ export function ChatPanel({
                   }
                   onModeChange(m.id);
                 }}
-                className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[13px] font-medium transition ${
                   selected
-                    ? 'bg-indigo-500/85 text-white shadow-sm'
-                    : 'text-zinc-300/80 hover:bg-white/[0.08] hover:text-white'
+                    ? 'bg-[var(--accent-solid-85)] text-white shadow-sm'
+                    : 'text-zinc-300/85 hover:bg-white/[0.08] hover:text-white'
                 } disabled:cursor-not-allowed disabled:opacity-40`}
               >
                 {m.id === 'text2speech' ? (
@@ -177,12 +177,12 @@ export function ChatPanel({
 
       {/* AudioContext unlock prompt */}
       {needsVoiceUnlock && (
-        <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border border-indigo-500/40 bg-indigo-950/50 px-3 py-2 text-xs text-indigo-100">
+        <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent-text)]">
           <span>Click to enable voice playback.</span>
           <button
             type="button"
             onClick={onUnlockAudio}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)]"
           >
             <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Enable Voice</span>
@@ -212,9 +212,9 @@ export function ChatPanel({
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <div className="max-w-xs rounded-2xl border border-white/10 bg-zinc-950/35 p-5 backdrop-blur-md">
-              <p className="text-sm font-medium text-zinc-100">Meet {companionName}</p>
-              <p className="mt-1.5 text-xs leading-relaxed text-zinc-300/85">
+            <div className="max-w-xs rounded-2xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur-md">
+              <p className="text-[15px] font-semibold text-zinc-100">Meet {companionName}</p>
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-zinc-300/85">
                 Your local-first companion running right on this Mac. Send a message below to start
                 chatting, or open Settings to manage preferences and saved memories.
               </p>
@@ -235,7 +235,7 @@ export function ChatPanel({
               <div key={msg.id} className="space-y-3">
                 {showDayDivider && msg.createdAt !== undefined && (
                   <div className="flex items-center justify-center py-1" aria-label={formatDayLabel(msg.createdAt)}>
-                    <span className="rounded-full border border-white/8 bg-zinc-950/35 px-2.5 py-0.5 text-[10px] font-medium text-zinc-400 backdrop-blur-md">
+                    <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 text-xs font-medium text-zinc-400 backdrop-blur-md">
                       {formatDayLabel(msg.createdAt)}
                     </span>
                   </div>
@@ -244,9 +244,9 @@ export function ChatPanel({
                   className={`group flex items-end gap-2 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed backdrop-blur-md ${
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13.5px] leading-relaxed backdrop-blur-md transition-colors duration-500 ${
                       isUser
-                        ? 'bg-indigo-500/85 text-white shadow-sm'
+                        ? 'bg-[var(--accent-solid-85)] text-white shadow-sm'
                         : 'border border-white/10 bg-zinc-950/40 text-zinc-100'
                     }`}
                   >
@@ -302,13 +302,13 @@ export function ChatPanel({
                 role="group"
                 aria-label="Voice input mode"
               >
-                <button
+                  <button
                   type="button"
                   aria-pressed={voiceInputMode === 'vad'}
                   onClick={() => onVoiceInputModeChange('vad')}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     voiceInputMode === 'vad'
-                      ? 'bg-zinc-700 text-zinc-100'
+                      ? 'bg-white/14 text-white'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
@@ -318,16 +318,16 @@ export function ChatPanel({
                   type="button"
                   aria-pressed={voiceInputMode === 'ptt'}
                   onClick={() => onVoiceInputModeChange('ptt')}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     voiceInputMode === 'ptt'
-                      ? 'bg-zinc-700 text-zinc-100'
+                      ? 'bg-white/14 text-white'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
                   Push-to-Talk
                 </button>
               </div>
-              <span className="text-[11px] text-zinc-500">
+              <span className="text-xs text-zinc-400">
                 {voiceInputMode === 'vad'
                   ? 'Headphones required'
                   : 'Hold Spacebar (no headphones)'}
@@ -358,10 +358,10 @@ export function ChatPanel({
                   onPointerDown={onPttStart}
                   onPointerUp={onPttEnd}
                   onPointerLeave={onPttEnd}
-                  className={`inline-flex h-[44px] flex-1 select-none items-center justify-center gap-2 rounded-xl border text-xs font-medium transition ${
+                  className={`inline-flex h-[44px] flex-1 select-none items-center justify-center gap-2 rounded-xl border text-[13px] font-medium transition ${
                     pttRecording
-                      ? 'border-cyan-400 bg-cyan-600 text-white'
-                      : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
+                      ? 'border-[var(--accent-border)] bg-[var(--accent)] text-white shadow-sm'
+                      : 'border-white/12 bg-white/[0.05] text-zinc-100 hover:bg-white/[0.1]'
                   } disabled:cursor-not-allowed disabled:opacity-40`}
                 >
                   <Mic className={`h-3.5 w-3.5 shrink-0 ${pttRecording ? 'animate-pulse' : ''}`} aria-hidden="true" />
@@ -411,7 +411,7 @@ export function ChatPanel({
                     : `Message ${companionName}...`
               }
               disabled={!connected || currentModeDisabled}
-              className="h-[44px] flex-1 resize-none rounded-xl border border-white/12 bg-zinc-950/40 px-3.5 py-[11px] text-sm leading-5 text-zinc-100 placeholder:text-zinc-400/80 backdrop-blur-md focus:border-indigo-400/80 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-[44px] flex-1 resize-none rounded-xl border border-white/12 bg-white/[0.05] px-3.5 py-[11px] text-[13.5px] leading-5 text-zinc-100 placeholder:text-zinc-400/80 backdrop-blur-md transition-colors focus:border-[var(--accent-border)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
             {busy ? (
               <button
@@ -426,7 +426,7 @@ export function ChatPanel({
               <button
                 type="submit"
                 disabled={!canSend}
-                className="inline-flex h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 text-[13.5px] font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Send</span>

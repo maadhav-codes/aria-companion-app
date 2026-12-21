@@ -22,8 +22,8 @@ interface AvatarCanvasProps {
 }
 
 const STATE_BADGE: Record<AvatarState, string> = {
-  idle: 'text-zinc-400 border-zinc-800 bg-zinc-900/70',
-  listening: 'text-cyan-300 border-cyan-500/40 bg-cyan-950/50',
+  idle: 'text-zinc-300 border-white/12 bg-zinc-950/50',
+  listening: 'text-[var(--accent-text)] border-[var(--accent-border)] bg-[var(--accent-soft)]',
   thinking: 'text-amber-300 border-amber-500/40 bg-amber-950/50',
   speaking: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/50',
   error: 'text-rose-300 border-rose-500/40 bg-rose-950/50',
@@ -102,7 +102,7 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
       {tapLine && (
         <div
           role="status"
-          className="pointer-events-none absolute top-16 left-1/2 z-20 max-w-xs -translate-x-1/2 rounded-2xl border border-zinc-700/80 bg-zinc-950/85 px-4 py-2 text-center text-xs font-medium text-zinc-100 shadow-lg backdrop-blur"
+          className="pointer-events-none absolute top-16 left-1/2 z-20 max-w-xs -translate-x-1/2 rounded-2xl border border-white/12 bg-zinc-950/80 px-4 py-2 text-center text-xs font-medium text-zinc-100 shadow-lg backdrop-blur-md"
         >
           {tapLine}
         </div>
@@ -118,14 +118,14 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
 
       {status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-700 border-t-indigo-400" />
-          <p className="text-xs text-zinc-400">Loading Aria...</p>
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-[var(--accent)]" />
+          <p className="text-xs text-zinc-300">Loading Aria...</p>
         </div>
       )}
 
       {status === 'error' && (
         <div className="absolute inset-0 flex items-center justify-center p-6">
-          <div className="max-w-sm rounded-2xl border border-rose-500/30 bg-zinc-900/90 p-5 text-center shadow-xl">
+          <div className="max-w-sm rounded-2xl border border-rose-500/30 bg-zinc-950/85 p-5 text-center shadow-xl backdrop-blur-md">
             <p className="text-sm font-medium text-rose-200">Avatar unavailable</p>
             <p className="mt-1.5 text-xs text-zinc-400">
               {errorMessage || 'Could not load Live2D model.'} Text chat remains usable.
@@ -133,7 +133,7 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
             <button
               type="button"
               onClick={() => setAttempt((a) => a + 1)}
-              className="mt-4 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+              className="mt-4 rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)]"
             >
               Retry
             </button>

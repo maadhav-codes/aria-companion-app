@@ -96,7 +96,7 @@ export function StatusBadges({ connection, statuses }: StatusBadgesProps) {
         aria-expanded={open}
         aria-label={`Service status: ${overallLabel}`}
         title={`${overallLabel} — click for details`}
-        className="inline-flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-[11px] text-zinc-400 transition hover:bg-white/10 hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+        className="inline-flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-xs text-zinc-400 transition hover:bg-white/10 hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
       >
         <span
           className={`h-2 w-2 rounded-full ring-2 ring-white/10 ${OVERALL_DOT_CLASS[overall]}`}

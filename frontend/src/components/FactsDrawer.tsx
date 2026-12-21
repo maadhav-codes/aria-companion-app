@@ -460,7 +460,7 @@ export function FactsDrawer({
       <div className="flex h-full flex-col">
         {/* Header */}
         <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-          <h1 id="facts-drawer-title" className="text-base font-semibold">
+          <h1 id="facts-drawer-title" className="text-[15px] font-semibold tracking-tight text-zinc-100">
             Settings &amp; Memory
           </h1>
           <button
@@ -495,7 +495,7 @@ export function FactsDrawer({
                   setActiveTab(tab.id);
                   setConfirmAction(null);
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium transition ${
                   selected
                     ? 'bg-white/12 text-white shadow-sm'
                     : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'
@@ -519,7 +519,7 @@ export function FactsDrawer({
           className="space-y-3 px-5 py-4"
         >
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
               Persona &amp; Voice
             </p>
             <button
@@ -530,7 +530,7 @@ export function FactsDrawer({
                 !userName.trim() ||
                 !personalityTraits.trim()
               }
-              className="rounded-lg bg-indigo-500/90 px-3 py-1 text-xs font-medium text-white transition hover:bg-indigo-400 disabled:opacity-40"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
             >
               {settingsSaving ? 'Saving…' : 'Save'}
             </button>
@@ -550,9 +550,9 @@ export function FactsDrawer({
                     setSettingsNotice(null);
                   }}
                   aria-pressed={active}
-                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                     active
-                      ? 'border-indigo-400/60 bg-indigo-500/25 text-indigo-100'
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                       : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.1] hover:text-white'
                   }`}
                 >
@@ -564,7 +564,7 @@ export function FactsDrawer({
 
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">Companion name</span>
+              <span className="text-xs text-zinc-400">Companion name</span>
               <input
                 type="text"
                 maxLength={40}
@@ -573,11 +573,11 @@ export function FactsDrawer({
                   setCompanionName(e.target.value);
                   setSettingsNotice(null);
                 }}
-                className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-indigo-400/80 focus:outline-none"
+                className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">Your name</span>
+              <span className="text-xs text-zinc-400">Your name</span>
               <input
                 type="text"
                 maxLength={40}
@@ -586,13 +586,13 @@ export function FactsDrawer({
                   setUserName(e.target.value);
                   setSettingsNotice(null);
                 }}
-                className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-indigo-400/80 focus:outline-none"
+                className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
               />
             </label>
           </div>
 
           <label className="block space-y-1">
-            <span className="text-[11px] text-zinc-400">Personality traits</span>
+            <span className="text-xs text-zinc-400">Personality traits</span>
             <textarea
               rows={2}
               maxLength={240}
@@ -601,22 +601,22 @@ export function FactsDrawer({
                 setPersonalityTraits(e.target.value);
                 setSettingsNotice(null);
               }}
-              className="w-full resize-none rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-indigo-400/80 focus:outline-none"
+              className="w-full resize-none rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
             />
           </label>
 
           <label className="block space-y-1">
-            <span className="text-[11px] text-zinc-400">Kokoro voice</span>
+            <span className="text-xs text-zinc-400">Kokoro voice</span>
             <select
               value={ttsVoice}
               onChange={(e) => {
                 setTtsVoice(e.target.value);
                 setSettingsNotice(null);
               }}
-              className="w-full rounded-lg border border-white/12 bg-zinc-900/90 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-indigo-400/80 focus:outline-none"
+              className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
             >
               {availableVoices.map((v) => (
-                <option key={v.id} value={v.id}>
+                <option key={v.id} value={v.id} className="bg-zinc-900 text-zinc-100">
                   {v.label}
                 </option>
               ))}
@@ -638,16 +638,16 @@ export function FactsDrawer({
         >
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                 Background scene
               </p>
               <span
-                className={`text-[11px] ${
+                className={`text-xs ${
                   sceneStatus === 'saved'
                     ? 'text-emerald-400'
                     : sceneStatus === 'error'
                       ? 'text-amber-400'
-                      : 'text-zinc-500'
+                      : 'text-zinc-400'
                 }`}
               >
                 {sceneStatus === 'saving'
@@ -660,7 +660,7 @@ export function FactsDrawer({
               </span>
             </div>
             <div
-              className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1"
+              className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1"
               role="group"
               aria-label="Background scene"
             >
@@ -670,9 +670,9 @@ export function FactsDrawer({
                   type="button"
                   onClick={() => void handleSelectScene(opt)}
                   aria-pressed={sceneOverride === opt}
-                  className={`flex-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                  className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
                     sceneOverride === opt
-                      ? 'bg-zinc-100/95 text-zinc-900'
+                      ? 'bg-[var(--accent-solid-85)] text-white shadow-sm'
                       : 'text-zinc-300 hover:bg-white/[0.08] hover:text-white'
                   }`}
                 >
@@ -680,7 +680,7 @@ export function FactsDrawer({
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-xs text-zinc-400">
               {sceneStatus === 'error'
                 ? 'Applied locally — could not sync to server.'
                 : 'Scene changes take effect and save immediately.'}
@@ -689,13 +689,13 @@ export function FactsDrawer({
 
           {/* Preferences */}
           <section aria-label="Companion preferences" className="space-y-2 border-t border-white/10 pt-4">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
             Companion
           </p>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-zinc-100">Thinking cues</p>
-              <p className="text-[11px] text-zinc-400">
+              <p className="text-[13.5px] font-medium text-zinc-100">Thinking cues</p>
+              <p className="text-xs text-zinc-400">
                 Subtle mm/hmm sounds while thinking (never overlaps voice)
               </p>
             </div>
@@ -706,8 +706,8 @@ export function FactsDrawer({
               onClick={onToggleBackchannel}
               className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
                 backchannelEnabled
-                  ? 'border-sky-400/50 bg-sky-500/70'
-                  : 'border-white/15 bg-zinc-800/80'
+                  ? 'border-[var(--accent-border)] bg-[var(--accent)]'
+                  : 'border-white/15 bg-white/10'
               }`}
               aria-label="Toggle thinking cues"
             >
@@ -718,10 +718,10 @@ export function FactsDrawer({
               />
             </button>
           </div>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-zinc-100">Proactive check-ins</p>
-              <p className="text-[11px] text-zinc-400">
+              <p className="text-[13.5px] font-medium text-zinc-100">Proactive check-ins</p>
+              <p className="text-xs text-zinc-400">
                 Check in after {proactiveIdleMinutes} min idle
               </p>
             </div>
@@ -732,8 +732,8 @@ export function FactsDrawer({
               onClick={onToggleProactive}
               className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
                 proactiveEnabled
-                  ? 'border-emerald-400/50 bg-emerald-500/70'
-                  : 'border-white/15 bg-zinc-800/80'
+                  ? 'border-[var(--accent-border)] bg-[var(--accent)]'
+                  : 'border-white/15 bg-white/10'
               }`}
               aria-label="Toggle proactive check-ins"
             >
@@ -751,8 +751,8 @@ export function FactsDrawer({
         {activeTab === 'memory' && (
         <div role="tabpanel" id="settings-panel-memory" aria-labelledby="settings-tab-memory">
         {/* Token budget bar */}
-        <div className="border-b border-white/10 px-5 py-3">
-          <p className="mb-2 text-[11px] text-zinc-400">
+        <div className="border-b border-white/10 px-5 py-3.5">
+          <p className="mb-2 text-xs text-zinc-400">
             Aria automatically extracts facts and session summaries in the background when idle.
           </p>
           <div className="flex items-center justify-between text-xs">
@@ -761,16 +761,16 @@ export function FactsDrawer({
               {effectiveTokens} / {tokenBudget} tokens ({facts.length}/50 facts)
             </span>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-800">
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
             <div
-              className={`h-full transition-all ${overBudget ? 'bg-amber-500' : 'bg-indigo-500'}`}
+              className={`h-full transition-all ${overBudget ? 'bg-amber-500' : 'bg-[var(--accent)]'}`}
               style={{ width: `${pct}%` }}
             />
           </div>
           {summaries.length > 0 && (
-            <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-2.5">
-              <p className="text-[11px] font-medium text-zinc-300">Recent sessions</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-zinc-400">
+            <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+              <p className="text-xs font-medium text-zinc-200">Recent sessions</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-zinc-400">
                 {summaries.slice(0, 3).map((s) => (
                   <li key={s.session_id} className="leading-snug">
                     {s.summary}
@@ -788,7 +788,7 @@ export function FactsDrawer({
         </div>
 
         {/* Add fact */}
-        <form onSubmit={handleAddFact} className="border-b border-zinc-800/80 px-5 py-3">
+        <form onSubmit={handleAddFact} className="border-b border-white/10 px-5 py-3">
           <label htmlFor="new-fact-input" className="sr-only">
             Add a fact about you
           </label>
@@ -800,12 +800,12 @@ export function FactsDrawer({
               value={newFact}
               onChange={(e) => setNewFact(e.target.value)}
               placeholder="e.g., Lives in Ranchi, drinks black coffee"
-              className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
+              className="flex-1 rounded-lg border border-white/12 bg-white/[0.05] px-3 py-1.5 text-[13.5px] text-zinc-100 placeholder:text-zinc-400/75 focus:border-[var(--accent-border)] focus:outline-none"
             />
             <button
               type="submit"
               disabled={busy || !newFact.trim()}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
+              className="rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
             >
               Add
             </button>
@@ -817,14 +817,14 @@ export function FactsDrawer({
         {/* Facts list */}
         <div className="space-y-2 px-5 py-3">
           {facts.length === 0 ? (
-            <p className="py-8 text-center text-xs text-zinc-500">
+            <p className="py-8 text-center text-xs text-zinc-400">
               No saved facts yet. Add facts above so Aria knows them naturally.
             </p>
           ) : (
             facts.map((fact, idx) => (
               <div
                 key={fact.id}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2.5 text-sm"
+                className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-[13.5px]"
               >
                 {editingId === fact.id ? (
                   <div className="space-y-2">
@@ -833,7 +833,7 @@ export function FactsDrawer({
                       maxLength={200}
                       value={editingText}
                       onChange={(e) => setEditingText(e.target.value)}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-sm text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                      className="w-full rounded-lg border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
                     />
                     <div className="flex justify-end gap-1.5">
                       <button
@@ -842,7 +842,7 @@ export function FactsDrawer({
                           setEditingId(null);
                           setEditingText('');
                         }}
-                        className="rounded-md px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800"
+                        className="rounded-md px-2.5 py-1 text-xs text-zinc-300 transition hover:bg-white/10 hover:text-white"
                       >
                         Cancel
                       </button>
@@ -850,7 +850,7 @@ export function FactsDrawer({
                         type="button"
                         disabled={busy || !editingText.trim()}
                         onClick={() => void handleSaveEdit(fact)}
-                        className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
+                        className="rounded-md bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
                       >
                         Save
                       </button>
@@ -858,13 +858,13 @@ export function FactsDrawer({
                   </div>
                 ) : (
                   <div className="flex items-start justify-between gap-2">
-                    <p className="break-words text-zinc-200">{fact.fact}</p>
+                    <p className="break-words text-zinc-100">{fact.fact}</p>
                     <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         disabled={busy || idx === 0}
                         onClick={() => void handleMove(idx, -1)}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
+                        className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100 disabled:opacity-30"
                         title="Move up (higher priority)"
                         aria-label="Move fact up"
                       >
@@ -874,7 +874,7 @@ export function FactsDrawer({
                         type="button"
                         disabled={busy || idx === facts.length - 1}
                         onClick={() => void handleMove(idx, 1)}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
+                        className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100 disabled:opacity-30"
                         title="Move down (lower priority)"
                         aria-label="Move fact down"
                       >
@@ -887,7 +887,7 @@ export function FactsDrawer({
                           setEditingId(fact.id);
                           setEditingText(fact.fact);
                         }}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
                         title="Edit fact"
                         aria-label="Edit fact"
                       >
@@ -897,7 +897,7 @@ export function FactsDrawer({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleDeleteFact(fact.id)}
-                        className="rounded p-1 text-rose-400 hover:bg-rose-950/60"
+                        className="rounded p-1 text-rose-400 transition hover:bg-rose-500/15"
                         aria-label="Delete fact"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -914,7 +914,7 @@ export function FactsDrawer({
         </div>
 
         {/* Footer actions */}
-        <footer className="border-t border-zinc-800 px-5 py-3">
+        <footer className="border-t border-white/10 px-5 py-3">
           {confirmAction ? (
             <div className="space-y-2.5" role="alertdialog" aria-label="Confirm destructive action">
               <p className="text-xs text-zinc-200">
@@ -927,7 +927,7 @@ export function FactsDrawer({
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmAction(null)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+                  className="rounded-lg border border-white/12 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-40"
                 >
                   Cancel
                 </button>
@@ -937,11 +937,7 @@ export function FactsDrawer({
                   onClick={() =>
                     void (confirmAction === 'history' ? handleClearHistory() : handleClearFacts())
                   }
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 ${
-                    confirmAction === 'history'
-                      ? 'bg-amber-600 hover:bg-amber-500'
-                      : 'bg-rose-600 hover:bg-rose-500'
-                  }`}
+                  className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-rose-500 disabled:opacity-40"
                 >
                   {confirmAction === 'history' ? 'Confirm Clear History' : 'Confirm Clear Facts'}
                 </button>
@@ -953,7 +949,7 @@ export function FactsDrawer({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleExport()}
-                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+                className="rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.09] disabled:opacity-40"
               >
                 Export JSON
               </button>
@@ -961,7 +957,7 @@ export function FactsDrawer({
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirmAction('history')}
-                className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-2 text-xs font-medium text-amber-300 hover:bg-amber-950/60 disabled:opacity-40"
+                className="rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-2 text-xs font-medium text-rose-300/90 transition hover:border-rose-500/40 hover:bg-rose-500/15 disabled:opacity-40"
               >
                 Clear History
               </button>
@@ -969,7 +965,7 @@ export function FactsDrawer({
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirmAction('facts')}
-                className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-2.5 py-2 text-xs font-medium text-rose-300 hover:bg-rose-950/60 disabled:opacity-40"
+                className="rounded-lg border border-rose-500/35 bg-rose-500/12 px-2.5 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/22 disabled:opacity-40"
               >
                 Clear Facts
               </button>
