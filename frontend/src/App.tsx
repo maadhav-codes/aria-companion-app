@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AvatarCanvas, type AvatarHandle } from './components/AvatarCanvas';
 import { ChatPanel, type ChatMessage } from './components/ChatPanel';
 import { FactsDrawer } from './components/FactsDrawer';
 import { StatusBadges, type ComponentStatuses } from './components/StatusBadges';
@@ -19,6 +20,7 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const clientRef = useRef<AriaWsClient | null>(null);
+  const avatarRef = useRef<AvatarHandle | null>(null);
   const pendingEmotionRef = useRef<string | undefined>(undefined);
 
   const handleServerMessage = useCallback((msg: ServerMessage) => {
@@ -36,6 +38,9 @@ export default function App() {
 
       case 'emotion':
         pendingEmotionRef.current = msg.tag;
+        if (msg.seq === null) {
+          avatarRef.current?.setEmotion(msg.tag);
+        }
         setMessages((prev) => {
           const targetId = `asst-${msg.turnId}`;
           const idx = prev.findIndex((m) => m.id === targetId);
@@ -98,6 +103,12 @@ export default function App() {
       case 'done':
         pendingEmotionRef.current = undefined;
         setActiveTurnId(null);
+        if (msg.status === 'cancelled') {
+          avatarRef.current?.setState('idle');
+        } else {
+          avatarRef.current?.setState('idle');
+          avatarRef.current?.notifyAudioQueueEmpty();
+        }
         setMessages((prev) => {
           const targetId = `asst-${msg.turnId}`;
           return prev.map((m) => (m.id === targetId ? { ...m, status: msg.status } : m));
@@ -108,6 +119,7 @@ export default function App() {
         setErrorBanner(`${msg.code}: ${msg.message}`);
         if (msg.code !== 'tts_failed') {
           setActiveTurnId(null);
+          avatarRef.current?.setState('error');
         }
         return;
 
@@ -152,6 +164,7 @@ export default function App() {
       return;
     }
     setActiveTurnId(turnId);
+    avatarRef.current?.setState('thinking');
     setMessages((prev) => [
       ...prev,
       { id: `user-${turnId}`, role: 'user', content: text, status: 'completed' },
@@ -160,22 +173,18 @@ export default function App() {
 
   const handleCancel = () => {
     clientRef.current?.sendCancel();
+    avatarRef.current?.cancelNeutralReset();
+    avatarRef.current?.setState('idle');
   };
 
   return (
     <main className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
-      {/* Left pane: Live2D viewport (wired in Phase 5) */}
+      {/* Left pane: Live2D Hiyori viewport */}
       <section
-        className="relative hidden flex-1 flex-col items-center justify-center border-r border-zinc-800/80 bg-gradient-to-b from-zinc-900/40 via-zinc-950 to-zinc-950 md:flex"
+        className="relative hidden flex-1 border-r border-zinc-800/80 bg-gradient-to-b from-zinc-900/40 via-zinc-950 to-zinc-950 md:flex"
         aria-label="Avatar viewport"
       >
-        <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900/80 text-2xl font-semibold text-indigo-300">
-            A
-          </div>
-          <p className="text-sm font-medium text-zinc-300">Aria</p>
-          <p className="text-xs text-zinc-500">Live2D Hiyori viewport loads in Phase 5</p>
-        </div>
+        <AvatarCanvas ref={avatarRef} />
       </section>
 
       {/* Right pane: Chat & Controls */}

@@ -1,0 +1,115 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { AvatarController } from '../avatar/avatarController';
+import type { AvatarState } from '../avatar/parameterMap';
+
+const DEFAULT_MODEL_URL = '/live2d/Hiyori/hiyori_free_t08.model3.json';
+
+export interface AvatarHandle {
+  setState: (state: AvatarState) => void;
+  setEmotion: (tag: string) => void;
+  notifyAudioQueueEmpty: () => void;
+  cancelNeutralReset: () => void;
+  setAnalyser: (analyser: AnalyserNode | null, isPlayingFn?: () => boolean) => void;
+}
+
+interface AvatarCanvasProps {
+  modelUrl?: string;
+}
+
+const STATE_BADGE: Record<AvatarState, string> = {
+  idle: 'text-zinc-400 border-zinc-800 bg-zinc-900/70',
+  listening: 'text-cyan-300 border-cyan-500/40 bg-cyan-950/50',
+  thinking: 'text-amber-300 border-amber-500/40 bg-amber-950/50',
+  speaking: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/50',
+  error: 'text-rose-300 border-rose-500/40 bg-rose-950/50',
+};
+
+export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function AvatarCanvas(
+  { modelUrl = DEFAULT_MODEL_URL },
+  ref
+) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<AvatarController | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [avatarState, setAvatarState] = useState<AvatarState>('idle');
+  const [attempt, setAttempt] = useState(0);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      setState: (next) => controllerRef.current?.setState(next),
+      setEmotion: (tag) => controllerRef.current?.setEmotion(tag),
+      notifyAudioQueueEmpty: () => controllerRef.current?.notifyAudioQueueEmpty(),
+      cancelNeutralReset: () => controllerRef.current?.cancelNeutralReset(),
+      setAnalyser: (analyser, isPlayingFn) =>
+        controllerRef.current?.setAnalyser(analyser, isPlayingFn),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    setStatus('loading');
+    setErrorMessage(null);
+
+    const controller = new AvatarController({
+      container,
+      modelUrl,
+      onStateChange: (s) => setAvatarState(s),
+      onReady: () => setStatus('ready'),
+      onError: (msg) => {
+        setStatus('error');
+        setErrorMessage(msg);
+      },
+    });
+    controllerRef.current = controller;
+    void controller.init();
+
+    return () => {
+      controller.destroy();
+      controllerRef.current = null;
+    };
+  }, [modelUrl, attempt]);
+
+  return (
+    <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
+      <div ref={containerRef} className="h-full w-full" />
+
+      {status === 'ready' && (
+        <span
+          className={`pointer-events-none absolute bottom-4 left-4 rounded-full border px-2.5 py-0.5 text-[11px] font-medium capitalize backdrop-blur ${STATE_BADGE[avatarState]}`}
+        >
+          {avatarState}
+        </span>
+      )}
+
+      {status === 'loading' && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-700 border-t-indigo-400" />
+          <p className="text-xs text-zinc-400">Loading Aria...</p>
+        </div>
+      )}
+
+      {status === 'error' && (
+        <div className="absolute inset-0 flex items-center justify-center p-6">
+          <div className="max-w-sm rounded-2xl border border-rose-500/30 bg-zinc-900/90 p-5 text-center shadow-xl">
+            <p className="text-sm font-medium text-rose-200">Avatar unavailable</p>
+            <p className="mt-1.5 text-xs text-zinc-400">
+              {errorMessage || 'Could not load Live2D model.'} Text chat remains usable.
+            </p>
+            <button
+              type="button"
+              onClick={() => setAttempt((a) => a + 1)}
+              className="mt-4 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
