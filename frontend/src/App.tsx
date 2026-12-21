@@ -13,8 +13,12 @@ import {
   SCENE_IMAGE_URL,
   SCENE_LABEL,
   SCENE_LIST,
+  TIME_OF_DAY_BACKDROP_GLOW,
   TIME_OF_DAY_BACKGROUND,
   TIME_OF_DAY_BADGE,
+  TIME_OF_DAY_MOTE_COLOR,
+  TIME_OF_DAY_RIM_TINT,
+  TIME_OF_DAY_VIGNETTE,
   formatTimeOfDayBadge,
   getTimeOfDay,
   isSleepyHour,
@@ -27,6 +31,19 @@ import type {
   ProactiveSettingsResponse,
   ServerMessage,
 } from './types/ws';
+
+const AMBIENT_MOTES = [
+  { left: '12%', top: '26%', size: 4, dx: '10px', dy: '-22px', duration: '15s', delay: '0s', opacity: 0.42 },
+  { left: '22%', top: '64%', size: 6, dx: '-8px', dy: '-18px', duration: '18s', delay: '-4s', opacity: 0.28 },
+  { left: '34%', top: '38%', size: 3, dx: '12px', dy: '-26px', duration: '14s', delay: '-7s', opacity: 0.45 },
+  { left: '52%', top: '22%', size: 5, dx: '-10px', dy: '-20px', duration: '17s', delay: '-2s', opacity: 0.34 },
+  { left: '66%', top: '52%', size: 4, dx: '8px', dy: '-24px', duration: '16s', delay: '-9s', opacity: 0.38 },
+  { left: '74%', top: '32%', size: 7, dx: '-12px', dy: '-16px', duration: '21s', delay: '-5s', opacity: 0.22 },
+  { left: '84%', top: '70%', size: 3.5, dx: '6px', dy: '-20px', duration: '15s', delay: '-11s', opacity: 0.36 },
+  { left: '42%', top: '74%', size: 5, dx: '10px', dy: '-15px', duration: '19s', delay: '-6s', opacity: 0.25 },
+  { left: '18%', top: '46%', size: 3, dx: '8px', dy: '-16px', duration: '13s', delay: '-3s', opacity: 0.32 },
+  { left: '62%', top: '16%', size: 4, dx: '-6px', dy: '-14px', duration: '16s', delay: '-8s', opacity: 0.3 },
+] as const;
 
 export default function App() {
   const [connection, setConnection] = useState<ConnectionState>('connecting');
@@ -703,11 +720,14 @@ export default function App() {
             key={scene}
             src={SCENE_IMAGE_URL[scene]}
             alt=""
-            className="h-full w-full object-cover transition-opacity duration-700 absolute inset-0"
-            style={{ opacity: activeScene === scene ? 0.92 : 0 }}
+            className="absolute inset-0 h-full w-full object-cover transition-opacity duration-700"
+            style={{ opacity: activeScene === scene ? 1 : 0 }}
           />
         ))}
-        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/60 via-transparent to-zinc-950/35" />
+        {/* Subtle palette-matched vignette instead of a muddy dark scrim */}
+        <div
+          className={`absolute inset-0 transition-opacity duration-700 ${TIME_OF_DAY_VIGNETTE[activeScene]}`}
+        />
       </div>
 
       {/* Live2D Hiyori viewport: compact header below md, left pane at md+ */}
@@ -715,7 +735,12 @@ export default function App() {
         className="relative z-10 flex h-[32vh] max-h-[260px] min-h-[180px] w-full shrink-0 overflow-hidden border-b border-white/10 md:h-full md:max-h-none md:min-h-0 md:w-auto md:flex-1 md:shrink md:border-r md:border-b-0"
         aria-label="Avatar viewport"
       >
-        <div className="absolute top-2.5 left-2.5 z-10 flex items-center md:top-4 md:left-4">
+        {/* Soft radial backdrop glow behind Hiyori to unify her silhouette with room light */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-0 transition-all duration-700 ${TIME_OF_DAY_BACKDROP_GLOW[activeScene]}`}
+        />
+        <div className="absolute top-2.5 left-2.5 z-20 flex items-center md:top-4 md:left-4">
           <span
             className={`pointer-events-none rounded-full border px-2.5 py-0.5 text-[11px] font-medium backdrop-blur-md ${TIME_OF_DAY_BADGE[activeScene]}`}
           >
@@ -724,6 +749,33 @@ export default function App() {
         </div>
         <div className="relative z-[1] h-full w-full">
           <AvatarCanvas ref={avatarRef} />
+        </div>
+        {/* Subtle directional rim tint so Hiyori picks up the scene's light temperature */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-[2] mix-blend-soft-light transition-all duration-700 ${TIME_OF_DAY_RIM_TINT[activeScene]}`}
+        />
+        {/* Delicate floating dust / bokeh motes */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3] overflow-hidden">
+          {AMBIENT_MOTES.map((mote, idx) => (
+            <span
+              key={idx}
+              className={`ambient-mote absolute rounded-full transition-colors duration-700 ${TIME_OF_DAY_MOTE_COLOR[activeScene]}`}
+              style={
+                {
+                  left: mote.left,
+                  top: mote.top,
+                  width: `${mote.size}px`,
+                  height: `${mote.size}px`,
+                  '--mote-dx': mote.dx,
+                  '--mote-dy': mote.dy,
+                  '--mote-duration': mote.duration,
+                  '--mote-delay': mote.delay,
+                  '--mote-opacity': mote.opacity,
+                } as React.CSSProperties
+              }
+            />
+          ))}
         </div>
       </section>
 

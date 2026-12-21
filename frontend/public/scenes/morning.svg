@@ -1,45 +1,306 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#3b2f2f"/>
-      <stop offset="60%" stop-color="#2a2224"/>
-      <stop offset="100%" stop-color="#181519"/>
+    <!-- Wall & room surface gradients -->
+    <linearGradient id="m-wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4e3d3a"/>
+      <stop offset="48%" stop-color="#3c2f30"/>
+      <stop offset="100%" stop-color="#251e22"/>
     </linearGradient>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#7aa6d6"/>
-      <stop offset="55%" stop-color="#f5c28b"/>
-      <stop offset="100%" stop-color="#ffe5b4"/>
+    <radialGradient id="m-wall-bounce" cx="0.62" cy="0.34" r="0.58">
+      <stop offset="0%" stop-color="#ffd5a3" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#f2b27c" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#f2b27c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="m-wainscot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#362a2a"/>
+      <stop offset="100%" stop-color="#221b1e"/>
     </linearGradient>
-    <linearGradient id="sunbeam" x1="0.2" y1="0" x2="0.8" y2="1">
-      <stop offset="0%" stop-color="#ffdca2" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#ffdca2" stop-opacity="0"/>
+
+    <!-- Exterior sky & sunrise -->
+    <linearGradient id="m-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6fa3d8"/>
+      <stop offset="38%" stop-color="#b8bdd8"/>
+      <stop offset="72%" stop-color="#f7c894"/>
+      <stop offset="100%" stop-color="#ffebd0"/>
     </linearGradient>
+    <radialGradient id="m-sun-glow" cx="0.5" cy="0.72" r="0.55">
+      <stop offset="0%" stop-color="#fff8e0" stop-opacity="0.98"/>
+      <stop offset="28%" stop-color="#ffdca0" stop-opacity="0.68"/>
+      <stop offset="65%" stop-color="#f7b279" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f7b279" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="m-glass-sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="35%" stop-color="#ffffff" stop-opacity="0.03"/>
+      <stop offset="65%" stop-color="#ffe7bf" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Light shafts -->
+    <linearGradient id="m-shaft-main" x1="0.8" y1="0" x2="0.1" y2="1">
+      <stop offset="0%" stop-color="#ffe6bc" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#ffd69e" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#ffd69e" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="m-shaft-soft" x1="0.9" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#fff3d6" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#fff3d6" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Window frame, curtains & wood -->
+    <linearGradient id="m-curtain-l" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4e3d3f"/>
+      <stop offset="50%" stop-color="#765d5d"/>
+      <stop offset="85%" stop-color="#a58279"/>
+      <stop offset="100%" stop-color="#ffd9b3" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="m-curtain-r" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0%" stop-color="#48383b"/>
+      <stop offset="55%" stop-color="#6b5455"/>
+      <stop offset="90%" stop-color="#9e7b73"/>
+      <stop offset="100%" stop-color="#f7cfa8" stop-opacity="0.82"/>
+    </linearGradient>
+    <linearGradient id="m-wood-shelf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7a5b4e"/>
+      <stop offset="45%" stop-color="#5a423a"/>
+      <stop offset="100%" stop-color="#3b2b27"/>
+    </linearGradient>
+    <linearGradient id="m-desk-top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5e463d"/>
+      <stop offset="35%" stop-color="#46342f"/>
+      <stop offset="100%" stop-color="#2c2121"/>
+    </linearGradient>
+    <linearGradient id="m-desk-front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c2122"/>
+      <stop offset="100%" stop-color="#1b1518"/>
+    </linearGradient>
+    <linearGradient id="m-pot" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6b4a42"/>
+      <stop offset="40%" stop-color="#a8796b"/>
+      <stop offset="78%" stop-color="#d4a58c"/>
+      <stop offset="100%" stop-color="#7d594e"/>
+    </linearGradient>
+    <linearGradient id="m-mug" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#a9968a"/>
+      <stop offset="38%" stop-color="#e9dcd0"/>
+      <stop offset="78%" stop-color="#fff4e6"/>
+      <stop offset="100%" stop-color="#cbb7a8"/>
+    </linearGradient>
+    <linearGradient id="m-steam" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#fff6e6" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#fff6e6" stop-opacity="0"/>
+    </linearGradient>
+
+    <clipPath id="m-win-clip">
+      <rect x="572" y="106" width="388" height="378" rx="6"/>
+    </clipPath>
+    <filter id="m-dof" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="2.6"/>
+    </filter>
+    <filter id="m-soft-blur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5.5"/>
+    </filter>
   </defs>
-  <rect width="1200" height="900" fill="url(#wall)"/>
-  <!-- Window -->
-  <rect x="110" y="90" width="420" height="390" rx="14" fill="#1e1b1f"/>
-  <rect x="128" y="108" width="384" height="354" rx="8" fill="url(#sky)"/>
-  <circle cx="320" cy="360" r="68" fill="#fff0c8" opacity="0.85"/>
-  <!-- Clouds -->
-  <ellipse cx="220" cy="220" rx="58" ry="18" fill="#fff7e6" opacity="0.55"/>
-  <ellipse cx="420" cy="185" rx="64" ry="16" fill="#fff7e6" opacity="0.45"/>
-  <!-- Window mullions -->
-  <rect x="316" y="108" width="8" height="354" fill="#2c2426"/>
-  <rect x="128" y="280" width="384" height="8" fill="#2c2426"/>
-  <!-- Curtains -->
-  <path d="M90 80 L155 80 Q135 280 165 500 L85 500 Z" fill="#594647" opacity="0.88"/>
-  <path d="M550 80 L485 80 Q505 280 475 500 L555 500 Z" fill="#594647" opacity="0.88"/>
-  <!-- Sunbeam -->
-  <polygon points="128,108 512,108 980,900 320,900" fill="url(#sunbeam)"/>
-  <!-- Shelf & plant -->
-  <rect x="820" y="250" width="260" height="14" rx="4" fill="#3a2d2b"/>
-  <rect x="860" y="190" width="52" height="60" rx="8" fill="#705147"/>
-  <path d="M886 190 Q860 140 845 120 M886 190 Q890 125 905 110 M886 190 Q918 148 935 135" stroke="#4f7a5a" stroke-width="10" stroke-linecap="round" fill="none"/>
-  <!-- Desk silhouette -->
-  <rect x="0" y="700" width="1200" height="200" fill="#201a1c"/>
-  <rect x="0" y="692" width="1200" height="12" fill="#3b2f2e"/>
-  <!-- Coffee mug -->
-  <rect x="940" y="646" width="42" height="46" rx="8" fill="#d9c6b8"/>
-  <path d="M982 658 Q1000 662 982 680" stroke="#d9c6b8" stroke-width="5" fill="none"/>
-  <path d="M952 634 Q948 620 956 608 M968 634 Q964 618 972 606" stroke="#fff3e0" stroke-width="3" opacity="0.45" fill="none" stroke-linecap="round"/>
+
+  <!-- Base wall with warm morning light bounce -->
+  <rect width="1200" height="900" fill="url(#m-wall)"/>
+  <rect width="1200" height="900" fill="url(#m-wall-bounce)"/>
+
+  <!-- Subtle wainscoting paneling behind character for depth without visual noise -->
+  <rect x="0" y="510" width="1200" height="190" fill="url(#m-wainscot)"/>
+  <rect x="0" y="506" width="1200" height="8" fill="#5e4944" opacity="0.72"/>
+  <rect x="0" y="514" width="1200" height="3" fill="#1e1719" opacity="0.65"/>
+  <g fill="none" stroke="#4d3b38" stroke-width="2" opacity="0.32">
+    <rect x="44" y="534" width="160" height="132" rx="4"/>
+    <rect x="234" y="534" width="160" height="132" rx="4"/>
+    <rect x="424" y="534" width="160" height="132" rx="4"/>
+    <rect x="614" y="534" width="160" height="132" rx="4"/>
+    <rect x="804" y="534" width="160" height="132" rx="4"/>
+  </g>
+
+  <!-- Subtle framed botanical print on left wall (x=155..255) -->
+  <g>
+    <rect x="150" y="346" width="108" height="130" rx="5" fill="#1e1617" opacity="0.4" transform="translate(5,7)"/>
+    <rect x="150" y="346" width="108" height="130" rx="4" fill="#5b433c"/>
+    <rect x="156" y="352" width="96" height="118" rx="2" fill="#e6d6c3"/>
+    <rect x="164" y="360" width="80" height="102" rx="1" fill="#d9c6b2" opacity="0.65"/>
+    <!-- Delicate botanical motif -->
+    <path d="M204 446 C204 422 206 398 202 376" stroke="#5b6e58" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M204 426 C188 418 182 406 184 398 C194 402 202 412 204 426 Z" fill="#6f8769" opacity="0.88"/>
+    <path d="M204 414 C220 406 226 395 224 388 C214 391 206 401 204 414 Z" fill="#5e7859" opacity="0.88"/>
+    <path d="M203 396 C190 388 188 378 190 374 C198 378 203 386 203 396 Z" fill="#7c9674" opacity="0.88"/>
+    <rect x="156" y="352" width="96" height="118" fill="url(#m-glass-sheen)" opacity="0.45"/>
+  </g>
+
+  <!-- Floating wooden shelf on left (x=52..300) -->
+  <g>
+    <!-- Soft wall drop shadow -->
+    <rect x="52" y="256" width="248" height="28" rx="4" fill="#171012" opacity="0.38" filter="url(#m-soft-blur)"/>
+    <!-- Brackets -->
+    <path d="M90 250 L90 282 L114 250 Z" fill="#2c2120"/>
+    <path d="M262 250 L262 282 L238 250 Z" fill="#2c2120"/>
+    <!-- Shelf body -->
+    <rect x="52" y="236" width="248" height="16" rx="3" fill="url(#m-wood-shelf)"/>
+    <rect x="52" y="236" width="248" height="2.5" rx="1" fill="#c99e82" opacity="0.55"/>
+
+    <!-- Stacked books on left side of shelf -->
+    <g>
+      <rect x="70" y="168" width="18" height="68" rx="2" fill="#7f524c"/>
+      <rect x="73" y="176" width="12" height="4" rx="1" fill="#d9b29a" opacity="0.65"/>
+      <rect x="73" y="218" width="12" height="4" rx="1" fill="#d9b29a" opacity="0.5"/>
+
+      <rect x="91" y="182" width="16" height="54" rx="2" fill="#526a67"/>
+      <rect x="94" y="190" width="10" height="3" rx="1" fill="#c7d6ce" opacity="0.6"/>
+
+      <g transform="rotate(-7 120 236)">
+        <rect x="110" y="174" width="19" height="62" rx="2" fill="#a87c5a"/>
+        <rect x="113" y="184" width="13" height="3" rx="1" fill="#f3dfc2" opacity="0.65"/>
+      </g>
+    </g>
+
+    <!-- Ceramic potted plant with layered anime-style foliage -->
+    <g>
+      <!-- Shadow behind pot -->
+      <ellipse cx="222" cy="236" rx="36" ry="5" fill="#1b1212" opacity="0.5"/>
+      <!-- Back dark leaves -->
+      <path d="M214 176 C192 150 172 142 162 146 C170 162 190 176 214 176 Z" fill="#2d4d3e"/>
+      <path d="M222 174 C210 132 206 106 216 96 C228 114 232 144 222 174 Z" fill="#325845"/>
+      <path d="M230 176 C250 146 270 134 284 138 C272 158 252 172 230 176 Z" fill="#2c4b3c"/>
+      <!-- Midtone leaves -->
+      <path d="M216 178 C184 166 160 168 152 178 C168 186 192 188 216 178 Z" fill="#467259"/>
+      <path d="M224 176 C228 134 242 108 258 102 C258 128 244 156 224 176 Z" fill="#4c7d60"/>
+      <path d="M218 176 C196 144 188 118 194 106 C208 122 218 148 218 176 Z" fill="#528264"/>
+      <path d="M230 178 C258 164 282 164 294 174 C276 184 252 186 230 178 Z" fill="#467358"/>
+      <!-- Sunlit right-facing leaf highlights -->
+      <path d="M230 176 C246 150 264 138 278 140 C266 148 250 160 230 176 Z" fill="#7cad7a" opacity="0.72"/>
+      <path d="M224 174 C230 138 242 116 254 108 C246 128 236 152 224 174 Z" fill="#82b47f" opacity="0.65"/>
+      <!-- Trailing vine hanging over shelf edge -->
+      <path d="M244 184 C264 202 272 232 266 266" stroke="#3c664e" stroke-width="2.5" fill="none"/>
+      <ellipse cx="262" cy="218" rx="9" ry="5" transform="rotate(28 262 218)" fill="#598967"/>
+      <ellipse cx="270" cy="242" rx="8.5" ry="4.8" transform="rotate(-18 270 242)" fill="#76a374"/>
+      <ellipse cx="265" cy="264" rx="7.5" ry="4.2" transform="rotate(14 265 264)" fill="#4d795b"/>
+      <!-- Terracotta glazed pot -->
+      <path d="M192 178 L252 178 L244 236 L200 236 Z" fill="url(#m-pot)"/>
+      <rect x="188" y="172" width="68" height="10" rx="4" fill="#c5937e"/>
+      <rect x="190" y="173" width="64" height="2.5" rx="1" fill="#f0c7ad" opacity="0.72"/>
+      <path d="M194 184 L250 184" stroke="#5b3d36" stroke-width="2" opacity="0.4"/>
+    </g>
+  </g>
+
+  <!-- Window positioned right-of-center (x=554..978) so Hiyori's face rests cleanly against the calm wall -->
+  <g>
+    <!-- Soft outer glow cast by window onto wall -->
+    <rect x="546" y="84" width="440" height="422" rx="16" fill="#ffd9a6" opacity="0.16" filter="url(#m-soft-blur)"/>
+    <!-- Window recess frame -->
+    <rect x="554" y="88" width="424" height="412" rx="10" fill="#2c2123"/>
+    <rect x="562" y="96" width="408" height="396" rx="8" fill="#1e171b"/>
+
+    <!-- Clipped exterior world with soft depth-of-field blur -->
+    <g clip-path="url(#m-win-clip)">
+      <g filter="url(#m-dof)">
+        <rect x="566" y="100" width="400" height="390" fill="url(#m-sky)"/>
+        <!-- Sunrise halo & sun -->
+        <circle cx="716" cy="368" r="175" fill="url(#m-sun-glow)"/>
+        <circle cx="716" cy="368" r="46" fill="#fff6df" opacity="0.92"/>
+        <!-- Layered backlit clouds -->
+        <g>
+          <path d="M560 228 C588 210 622 210 648 220 C674 202 714 206 734 224 C760 224 776 236 768 246 L560 246 Z" fill="#ffe7cc" opacity="0.58"/>
+          <path d="M570 240 L762 240 C754 246 730 249 690 248 L570 248 Z" fill="#fff4e0" opacity="0.68"/>
+          <path d="M746 184 C776 164 818 164 848 178 C878 162 920 166 942 184 C962 184 976 196 970 206 L746 206 Z" fill="#f7d9d0" opacity="0.5"/>
+          <path d="M760 198 L964 198 C954 205 928 207 870 207 L760 207 Z" fill="#fff0dc" opacity="0.52"/>
+        </g>
+        <!-- Distant sunlit hillside & softened neighborhood silhouettes -->
+        <path d="M566 410 Q665 372 762 404 Q868 378 972 414 L972 490 L566 490 Z" fill="#8d839e" opacity="0.52"/>
+        <path d="M566 436 Q652 408 748 432 Q852 410 972 440 L972 490 L566 490 Z" fill="#5e5266" opacity="0.68"/>
+        <path d="M582 466 L582 438 L612 430 L642 438 L642 466 Z M664 470 L664 446 L688 446 L688 470 Z M780 468 L780 442 L808 432 L836 442 L836 468 Z M874 472 L874 448 L912 448 L912 472 Z" fill="#463a49" opacity="0.65"/>
+        <!-- Soft morning horizon mist -->
+        <rect x="566" y="390" width="400" height="100" fill="url(#m-sun-glow)" opacity="0.32"/>
+      </g>
+      <!-- Glass reflection diagonals -->
+      <rect x="572" y="106" width="388" height="378" fill="url(#m-glass-sheen)"/>
+      <polygon points="602,106 648,106 572,282 572,212" fill="#fff7e8" opacity="0.1"/>
+      <polygon points="668,106 688,106 572,364 572,326" fill="#fff7e8" opacity="0.06"/>
+    </g>
+
+    <!-- Crisp wooden window mullions -->
+    <rect x="761" y="106" width="10" height="378" fill="#322526"/>
+    <rect x="761" y="106" width="2" height="378" fill="#8f6d5c" opacity="0.5"/>
+    <rect x="572" y="290" width="388" height="10" fill="#322526"/>
+    <rect x="572" y="290" width="388" height="2" fill="#9c7864" opacity="0.52"/>
+
+    <!-- Window sill with sunlit top bevel -->
+    <rect x="536" y="484" width="460" height="18" rx="4" fill="#3e2f2d"/>
+    <rect x="538" y="484" width="456" height="4" rx="2" fill="#d8ab82" opacity="0.65"/>
+    <rect x="546" y="502" width="440" height="12" fill="#1b1416" opacity="0.35" filter="url(#m-soft-blur)"/>
+
+    <!-- Draped curtains with backlit sheer edge folds -->
+    <g>
+      <!-- Curtain rod -->
+      <rect x="514" y="72" width="504" height="8" rx="4" fill="#2c2122"/>
+      <rect x="514" y="72" width="504" height="2" rx="1" fill="#b89074" opacity="0.5"/>
+      <circle cx="514" cy="76" r="7" fill="#4f3b35"/>
+      <circle cx="1018" cy="76" r="7" fill="#4f3b35"/>
+
+      <!-- Left curtain -->
+      <path d="M530 78 L612 78 C596 210 604 360 622 528 L528 528 Z" fill="url(#m-curtain-l)"/>
+      <path d="M558 80 C548 212 554 360 568 526" stroke="#3c2d30" stroke-width="5" opacity="0.4" fill="none"/>
+      <path d="M586 80 C576 214 584 360 598 526" stroke="#f5cfa6" stroke-width="3" opacity="0.45" fill="none"/>
+
+      <!-- Right curtain -->
+      <path d="M1002 78 L920 78 C936 210 928 360 910 528 L1004 528 Z" fill="url(#m-curtain-r)"/>
+      <path d="M972 80 C982 212 976 360 962 526" stroke="#35282c" stroke-width="5" opacity="0.42" fill="none"/>
+      <path d="M944 80 C954 214 946 360 932 526" stroke="#f7d1a8" stroke-width="3" opacity="0.42" fill="none"/>
+    </g>
+  </g>
+
+  <!-- Diagonal volumetric morning sunbeams angling gently across room -->
+  <polygon points="576,108 954,108 590,900 40,900" fill="url(#m-shaft-main)"/>
+  <polygon points="620,108 820,108 420,900 180,900" fill="url(#m-shaft-soft)"/>
+
+  <!-- Cozy foreground desk surface -->
+  <g>
+    <rect x="0" y="694" width="1200" height="58" fill="url(#m-desk-top)"/>
+    <!-- Warm morning sunlight strip across left-mid desk -->
+    <polygon points="120,694 560,694 520,752 40,752" fill="#ffdfb0" opacity="0.16"/>
+    <rect x="0" y="694" width="1200" height="3" fill="#c79b78" opacity="0.52"/>
+    <rect x="0" y="752" width="1200" height="148" fill="url(#m-desk-front)"/>
+    <rect x="0" y="752" width="1200" height="2" fill="#70564b" opacity="0.45"/>
+
+    <!-- Open morning journal on far left of desk (x=54..176) -->
+    <g>
+      <ellipse cx="116" cy="726" rx="68" ry="8" fill="#171012" opacity="0.48"/>
+      <polygon points="54,716 116,706 116,724 58,734" fill="#d9cab8"/>
+      <polygon points="178,716 116,706 116,724 174,734" fill="#f3e9db"/>
+      <line x1="116" y1="706" x2="116" y2="724" stroke="#8d786a" stroke-width="2"/>
+      <!-- Subtle ruled lines -->
+      <line x1="126" y1="714" x2="162" y2="719" stroke="#bfa997" stroke-width="1.2" opacity="0.7"/>
+      <line x1="126" y1="720" x2="156" y2="724" stroke="#bfa997" stroke-width="1.2" opacity="0.7"/>
+      <!-- Pen resting alongside -->
+      <line x1="184" y1="728" x2="220" y2="712" stroke="#3c4c57" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="184" y1="728" x2="188" y2="726" stroke="#d9b280" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Ceramic coffee mug on saucer clearly visible in left viewport (x=218..288) -->
+    <g>
+      <!-- Contact shadow -->
+      <ellipse cx="250" cy="726" rx="42" ry="8" fill="#171012" opacity="0.52"/>
+      <!-- Saucer -->
+      <ellipse cx="250" cy="718" rx="34" ry="8" fill="#d7c5b6"/>
+      <ellipse cx="250" cy="716" rx="30" ry="6" fill="#eee3d8"/>
+      <ellipse cx="250" cy="716" rx="18" ry="4" fill="#ccb7a6"/>
+      <!-- Mug handle -->
+      <path d="M270 680 C289 680 289 704 270 704" stroke="#dfd0c4" stroke-width="5.5" fill="none" stroke-linecap="round"/>
+      <path d="M271 681 C285 681 285 702 271 702" stroke="#fff3e4" stroke-width="1.5" fill="none" opacity="0.75"/>
+      <!-- Mug body -->
+      <path d="M226 672 L274 672 L270 712 C270 716 230 716 230 712 Z" fill="url(#m-mug)"/>
+      <!-- Rim & coffee interior -->
+      <ellipse cx="250" cy="672" rx="24" ry="5.5" fill="#fff5ea"/>
+      <ellipse cx="250" cy="673" rx="20" ry="4" fill="#5e3a29"/>
+      <ellipse cx="244" cy="672.5" rx="7" ry="1.4" fill="#c99b73" opacity="0.55"/>
+      <!-- Delicate curling steam wisps -->
+      <path d="M240 662 C233 648 247 636 239 620" stroke="url(#m-steam)" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <path d="M254 660 C249 644 263 632 256 614" stroke="url(#m-steam)" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      <path d="M266 664 C261 652 270 644 265 634" stroke="url(#m-steam)" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    </g>
+  </g>
 </svg>

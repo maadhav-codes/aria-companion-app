@@ -14,3 +14,27 @@ dialog.facts-drawer::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+@keyframes ambient-mote-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: var(--mote-opacity, 0.45);
+  }
+  50% {
+    transform: translate3d(var(--mote-dx, 8px), var(--mote-dy, -18px), 0) scale(1.18);
+    opacity: calc(var(--mote-opacity, 0.45) * 0.45);
+  }
+}
+
+.ambient-mote {
+  animation: ambient-mote-drift var(--mote-duration, 14s) ease-in-out var(--mote-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-mote {
+    animation: none;
+    opacity: calc(var(--mote-opacity, 0.45) * 0.7);
+  }
+}
