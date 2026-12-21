@@ -1,6 +1,16 @@
 import * as PIXI from 'pixi.js';
 import { Live2DModel } from 'pixi-live2d-display/cubism4';
 import {
+  IDLE_LIFE_TIMING,
+  nextIdleExpressionDelayMs,
+  nextIdleMotionDelayMs,
+  nextYawnDelayMs,
+  pickIdleExpression,
+  pickWeightedMotion,
+  shouldEnterSleepyMode,
+  type IdleMood,
+} from './idleLife';
+import {
   AVATAR_TIMING,
   DEFAULT_RMS_CONFIG,
   EMOTION_PRESETS,
@@ -57,7 +67,17 @@ export class AvatarController {
   private emotionBlend = 0; // 0 = neutral, 1 = activeEmotion
   private lastEmotionChangeMs = 0;
   private neutralResetTimer: ReturnType<typeof setTimeout> | null = null;
-  private sleepy = false;
+  private mood: IdleMood = 'afternoon';
+  private sleepyHour = false;
+  private isSleepyMode = false;
+  private lastActivityMs = performance.now();
+
+  private idleMotionTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleExpressionTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleExpressionRevertTimer: ReturnType<typeof setTimeout> | null = null;
+  private yawnTimer: ReturnType<typeof setTimeout> | null = null;
+  private yawnActive = false;
+  private yawnProgress = 0;
 
   private thinkingBlend = 0;
   private listeningBlend = 0;
@@ -176,6 +196,7 @@ export class AvatarController {
       // Single Pixi ticker loop drives update + overrides + render.
       this.app.ticker.add(this.tick);
       this.app.ticker.start();
+      this.scheduleIdleTimers();
       this.onReady?.(this.bounds.size);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load Live2D model.';
@@ -209,16 +230,121 @@ export class AvatarController {
     this.model.position.set(width * 0.5, height * 0.34);
   }
 
-  public setSleepy(sleepy: boolean): void {
-    this.sleepy = sleepy;
+  public setMood(mood: IdleMood): void {
+    this.mood = mood;
+  }
+
+  public setSleepy(sleepyHour: boolean): void {
+    this.sleepyHour = sleepyHour;
+    if (!sleepyHour && this.isSleepyMode) {
+      this.exitSleepyMode();
+    }
+  }
+
+  public notifyUserActivity(): void {
+    this.lastActivityMs = performance.now();
+    if (this.isSleepyMode) {
+      this.exitSleepyMode();
+    }
+  }
+
+  private exitSleepyMode(): void {
+    this.isSleepyMode = false;
+    this.yawnActive = false;
+    this.yawnProgress = 0;
+    if (this.yawnTimer !== null) {
+      clearTimeout(this.yawnTimer);
+      this.yawnTimer = null;
+    }
+  }
+
+  private clearIdleTimers(): void {
+    if (this.idleMotionTimer !== null) {
+      clearTimeout(this.idleMotionTimer);
+      this.idleMotionTimer = null;
+    }
+    if (this.idleExpressionTimer !== null) {
+      clearTimeout(this.idleExpressionTimer);
+      this.idleExpressionTimer = null;
+    }
+    if (this.idleExpressionRevertTimer !== null) {
+      clearTimeout(this.idleExpressionRevertTimer);
+      this.idleExpressionRevertTimer = null;
+    }
+    if (this.yawnTimer !== null) {
+      clearTimeout(this.yawnTimer);
+      this.yawnTimer = null;
+    }
+  }
+
+  private scheduleIdleTimers(): void {
+    if (this.destroyed || this.reducedMotion || this.state !== 'idle') return;
+    if (this.idleMotionTimer === null) {
+      this.idleMotionTimer = setTimeout(() => {
+        this.idleMotionTimer = null;
+        this.runIdleMotionTick();
+      }, nextIdleMotionDelayMs(this.isSleepyMode));
+    }
+    if (this.idleExpressionTimer === null) {
+      this.idleExpressionTimer = setTimeout(() => {
+        this.idleExpressionTimer = null;
+        this.runIdleExpressionTick();
+      }, nextIdleExpressionDelayMs());
+    }
+  }
+
+  private runIdleMotionTick(): void {
+    if (this.destroyed || this.reducedMotion || this.state !== 'idle' || !this.model) return;
+    const choice = pickWeightedMotion(this.mood, this.isSleepyMode);
+    void this.model.motion(choice.group, choice.index);
+    this.scheduleIdleTimers();
+  }
+
+  private runIdleExpressionTick(): void {
+    if (this.destroyed || this.reducedMotion || this.state !== 'idle') return;
+    const candidate = pickIdleExpression(this.mood, this.isSleepyMode);
+    if (candidate !== 'neutral' && this.activeEmotion === 'neutral') {
+      this.activeEmotion = candidate;
+      this.targetEmotion = candidate;
+      this.lastEmotionChangeMs = performance.now();
+      this.idleExpressionRevertTimer = setTimeout(() => {
+        this.idleExpressionRevertTimer = null;
+        if (this.state === 'idle' && this.activeEmotion === candidate) {
+          this.activeEmotion = 'neutral';
+          this.targetEmotion = 'neutral';
+          this.lastEmotionChangeMs = performance.now();
+        }
+      }, IDLE_LIFE_TIMING.expressionHoldMs);
+    }
+    this.scheduleIdleTimers();
+  }
+
+  private scheduleYawn(): void {
+    if (this.destroyed || this.reducedMotion || !this.isSleepyMode || this.yawnTimer !== null) {
+      return;
+    }
+    this.yawnTimer = setTimeout(() => {
+      this.yawnTimer = null;
+      if (this.destroyed || this.reducedMotion || !this.isSleepyMode || this.state !== 'idle') {
+        return;
+      }
+      this.yawnActive = true;
+      this.yawnProgress = 0;
+    }, nextYawnDelayMs());
   }
 
   public setState(next: AvatarState): void {
     if (this.state === next) return;
     if (next === 'thinking' || next === 'listening' || next === 'speaking') {
       this.cancelNeutralReset();
+      this.clearIdleTimers();
+      this.exitSleepyMode();
+      this.lastActivityMs = performance.now();
     }
     this.state = next;
+    if (next === 'idle') {
+      this.scheduleIdleTimers();
+    }
     this.onStateChange?.(next);
   }
 
@@ -227,6 +353,10 @@ export class AvatarController {
     if (!isAllowedEmotion(normalized)) return;
 
     this.cancelNeutralReset();
+    if (this.idleExpressionRevertTimer !== null) {
+      clearTimeout(this.idleExpressionRevertTimer);
+      this.idleExpressionRevertTimer = null;
+    }
     const now = performance.now();
     if (
       normalized !== this.activeEmotion &&
@@ -292,6 +422,10 @@ export class AvatarController {
       this.gazeTargetY = 0;
       this.gazeX = 0;
       this.gazeY = 0;
+      this.clearIdleTimers();
+      this.exitSleepyMode();
+    } else {
+      this.scheduleIdleTimers();
     }
   };
 
@@ -347,8 +481,31 @@ export class AvatarController {
     this.gazeX += (tx - this.gazeX) * damp;
     this.gazeY += (ty - this.gazeY) * damp;
 
+    const now = performance.now();
+    const shouldSleep = shouldEnterSleepyMode(
+      this.sleepyHour,
+      this.state === 'idle',
+      now - this.lastActivityMs
+    );
+    if (shouldSleep && !this.isSleepyMode) {
+      this.isSleepyMode = true;
+      this.scheduleYawn();
+    } else if (!shouldSleep && this.isSleepyMode) {
+      this.exitSleepyMode();
+    }
+
+    if (this.yawnActive) {
+      this.yawnProgress += dtMs / IDLE_LIFE_TIMING.yawnDurationMs;
+      if (this.yawnProgress >= 1) {
+        this.yawnActive = false;
+        this.yawnProgress = 0;
+        this.scheduleYawn();
+      }
+    }
+
     if (!this.reducedMotion) {
-      this.breathPhase += dt * 1.4;
+      const breathSpeed = this.isSleepyMode ? 0.85 : 1.4;
+      this.breathPhase += dt * breathSpeed;
     }
 
     // Drive Live2D motion/blink/physics -> triggers `beforeModelUpdate` -> commits mesh.
@@ -402,11 +559,19 @@ export class AvatarController {
         if (targetVal === undefined) continue;
         setParamClamped(coreModel, this.bounds, paramId, targetVal, this.emotionBlend);
       }
-    } else if (this.sleepy && this.state === 'idle' && this.emotionBlend < 0.05) {
-      // Subtle drowsier eyelid rest pose after 11pm during calm idle.
-      setParamClamped(coreModel, this.bounds, 'ParamEyeLOpen', 0.78, 0.55);
-      setParamClamped(coreModel, this.bounds, 'ParamEyeROpen', 0.78, 0.55);
-      setParamClamped(coreModel, this.bounds, 'ParamAngleY', -3, 0.35);
+    } else if (this.isSleepyMode && this.state === 'idle' && this.emotionBlend < 0.05) {
+      // Late night + long idle: droopy eyelids, gentle head droop, and occasional soft yawn.
+      if (this.yawnActive) {
+        const yawn = Math.sin(this.yawnProgress * Math.PI);
+        setParamClamped(coreModel, this.bounds, 'ParamEyeLOpen', 0.12, Math.max(0.5, yawn));
+        setParamClamped(coreModel, this.bounds, 'ParamEyeROpen', 0.12, Math.max(0.5, yawn));
+        setParamClamped(coreModel, this.bounds, 'ParamMouthOpenY', 0.65 * yawn, 0.85);
+        setParamClamped(coreModel, this.bounds, 'ParamAngleY', 4 * yawn - 3, 0.5);
+      } else {
+        setParamClamped(coreModel, this.bounds, 'ParamEyeLOpen', 0.62, 0.7);
+        setParamClamped(coreModel, this.bounds, 'ParamEyeROpen', 0.62, 0.7);
+        setParamClamped(coreModel, this.bounds, 'ParamAngleY', -5, 0.45);
+      }
     }
 
     // 6. Calibrated RMS mouth flap (only overrides when open or decaying)
@@ -418,6 +583,7 @@ export class AvatarController {
   public destroy(): void {
     this.destroyed = true;
     this.cancelNeutralReset();
+    this.clearIdleTimers();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     window.removeEventListener('pointermove', this.handlePointerMove);

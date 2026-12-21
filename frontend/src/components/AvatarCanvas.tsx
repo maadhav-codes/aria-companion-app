@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { AvatarController } from '../avatar/avatarController';
+import type { IdleMood } from '../avatar/idleLife';
 import type { AvatarState } from '../avatar/parameterMap';
 
 const DEFAULT_MODEL_URL = '/live2d/Hiyori/hiyori_free_t08.model3.json';
@@ -7,7 +8,9 @@ const DEFAULT_MODEL_URL = '/live2d/Hiyori/hiyori_free_t08.model3.json';
 export interface AvatarHandle {
   setState: (state: AvatarState) => void;
   setEmotion: (tag: string) => void;
+  setMood: (mood: IdleMood) => void;
   setSleepy: (sleepy: boolean) => void;
+  notifyUserActivity: () => void;
   notifyAudioQueueEmpty: () => void;
   cancelNeutralReset: () => void;
   setAnalyser: (analyser: AnalyserNode | null, isPlayingFn?: () => boolean) => void;
@@ -41,7 +44,9 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
     () => ({
       setState: (next) => controllerRef.current?.setState(next),
       setEmotion: (tag) => controllerRef.current?.setEmotion(tag),
+      setMood: (mood) => controllerRef.current?.setMood(mood),
       setSleepy: (sleepy) => controllerRef.current?.setSleepy(sleepy),
+      notifyUserActivity: () => controllerRef.current?.notifyUserActivity(),
       notifyAudioQueueEmpty: () => controllerRef.current?.notifyAudioQueueEmpty(),
       cancelNeutralReset: () => controllerRef.current?.cancelNeutralReset(),
       setAnalyser: (analyser, isPlayingFn) =>

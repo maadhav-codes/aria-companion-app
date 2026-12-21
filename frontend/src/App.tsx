@@ -44,8 +44,26 @@ export default function App() {
   const sleepy = isSleepyHour(nowDate);
 
   useEffect(() => {
+    avatarRef.current?.setMood(timeOfDay);
     avatarRef.current?.setSleepy(sleepy);
-  }, [sleepy]);
+  }, [timeOfDay, sleepy]);
+
+  // Reset idle-life timer on user interaction so sleepy mode exits instantly.
+  useEffect(() => {
+    let lastSignal = 0;
+    const onActivity = () => {
+      const now = performance.now();
+      if (now - lastSignal < 500) return;
+      lastSignal = now;
+      avatarRef.current?.notifyUserActivity();
+    };
+    window.addEventListener('pointerdown', onActivity, { passive: true });
+    window.addEventListener('keydown', onActivity, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('keydown', onActivity);
+    };
+  }, []);
 
   const clientRef = useRef<AriaWsClient | null>(null);
   const avatarRef = useRef<AvatarHandle | null>(null);
@@ -427,6 +445,7 @@ export default function App() {
     }
     playerRef.current?.beginTurn(turnId);
     setActiveTurnId(turnId);
+    avatarRef.current?.notifyUserActivity();
     avatarRef.current?.setState('thinking');
     setMessages((prev) => [
       ...prev,
