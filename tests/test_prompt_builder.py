@@ -9,12 +9,14 @@ import pytest
 
 from backend.config import load_config
 from backend.prompt_builder import (
+    TONE_GUIDANCE_BY_TIER,
     PromptBudgetError,
     PromptBuilder,
     away_bucket_label,
     build_facts_block,
     build_familiarity_line,
     estimate_tokens,
+    familiarity_tier,
     render_template,
     time_of_day_label,
 )
@@ -189,3 +191,58 @@ def test_familiarity_line_and_worst_case_budget() -> None:
     )
     assert built.system_tokens <= cfg.prompt_budget.max_system_tokens
     assert line_with_topics in built.messages[0]["content"]
+
+
+def test_familiarity_tiers_and_tone_progression_budget() -> None:
+    assert familiarity_tier(0) == "new"
+    assert familiarity_tier(2) == "new"
+    assert familiarity_tier(3) == "familiar"
+    assert familiarity_tier(13) == "familiar"
+    assert familiarity_tier(14) == "close"
+    assert familiarity_tier(90) == "close"
+
+    now_dt = datetime(2026, 12, 21, 9, 30, tzinfo=UTC)
+    now_ms = int(now_dt.timestamp() * 1000)
+    long_topics = [
+        "typescript-generics",
+        "sourdough-starter",
+        "landscape-photography",
+        "mechanical-keyboards",
+        "embedded-systems",
+    ]
+    cfg = _cfg()
+    builder = PromptBuilder(cfg)
+
+    for days, expected_tier in [(1, "new"), (7, "familiar"), (30, "close")]:
+        state = {
+            "first_met_at": now_ms - days * 86_400_000,
+            "total_sessions": 5,
+            "total_turns": 25,
+            "last_topics": long_topics,
+        }
+        built = builder.build_messages(
+            mode="text2text",
+            facts=[],
+            recent_messages_desc=[],
+            current_user_text="Should I grab another coffee or go to sleep?",
+            companion_state=state,
+            now_dt=now_dt,
+        )
+        system_content = built.messages[0]["content"]
+        assert TONE_GUIDANCE_BY_TIER[expected_tier] in system_content
+        assert built.system_tokens <= cfg.prompt_budget.max_system_tokens
+
+
+def test_startup_budget_includes_worst_case_familiarity_block() -> None:
+    cfg = _cfg()
+    builder = PromptBuilder(cfg)
+    _, bare_tokens, _ = builder.render_system_prompt(mode="text2text", facts=[])
+    worst_tokens = builder.validate_startup_budget("text2text")
+    assert worst_tokens > bare_tokens
+    assert worst_tokens <= cfg.prompt_budget.max_system_tokens
+
+    # Budget big enough for bare prompt but too small for worst-case familiarity must fail loud
+    cfg.prompt_budget.max_system_tokens = bare_tokens + 10
+    tight_builder = PromptBuilder(cfg)
+    with pytest.raises(PromptBudgetError):
+        tight_builder.validate_startup_budget("text2text")

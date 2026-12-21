@@ -44,6 +44,12 @@ _STOPWORDS = frozenset(
         "gonna", "wanna", "gotta", "kinda", "sorta", "btw", "lol", "haha",
         "oh", "ah", "wow", "ugh", "man", "dude", "bro", "friend", "help",
         "mean", "guess", "suppose", "wait", "anyway", "though",
+        # Generic verbs/time/meta-words observed in live chats
+        "keeps", "passing", "passed", "earlier", "later", "remember", "forgot",
+        "forget", "remind", "already", "almost", "always", "never", "ever",
+        "since", "around", "tonight", "morning", "afternoon", "evening",
+        "night", "another", "going", "having", "coming", "looking", "feeling",
+        "telling", "asking", "wondering",
     }
 )
 

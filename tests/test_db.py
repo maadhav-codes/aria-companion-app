@@ -139,4 +139,6 @@ def test_companion_state_helpers_and_seeding(tmp_path: Path) -> None:
     # Only user messages for the requested session in chronological order.
     assert db.get_session_user_messages("s1") == ["first hello", "second question"]
     assert db.get_session_user_messages("missing") == []
+    assert db.has_session_user_messages("s1") is True
+    assert db.has_session_user_messages("missing") is False
     db.close()

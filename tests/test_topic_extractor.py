@@ -35,3 +35,15 @@ def test_respects_max_topics_and_hyphenated_terms() -> None:
     assert len(topics) == 3
     all_topics = extract_topics_from_messages(messages, max_topics=10)
     assert "full-stack" in all_topics or "single-page" in all_topics
+
+
+def test_filters_generic_live_chat_noise_words() -> None:
+    messages = [
+        "TypeScript inference keeps passing earlier callbacks, remember?",
+    ]
+    topics = extract_topics_from_messages(messages, max_topics=5)
+    for noisy in ("keeps", "passing", "earlier", "remember"):
+        assert noisy not in topics
+    assert "typescript" in topics
+    assert "inference" in topics
+    assert "callbacks" in topics

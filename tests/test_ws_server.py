@@ -16,6 +16,7 @@ from backend.config import load_config
 from backend.db import now_ms
 from backend.main import create_app
 from backend.ollama_client import OllamaClient
+from backend.prompt_builder import TONE_GUIDANCE_BY_TIER
 from backend.schemas import (
     MAGIC_TTS_AUDIO,
     MAGIC_UTTERANCE,
@@ -450,7 +451,110 @@ def test_familiarity_counters_and_topics_end_to_end(tmp_path: Path) -> None:
 
         last_system_msg = captured[-1]["messages"][0]["content"]
         assert "known each other 0 days, talked 1 times, recent topics:" in last_system_msg
+        assert TONE_GUIDANCE_BY_TIER["new"] in last_system_msg
         assert "pasta" in last_system_msg
         final_state = app.state.db.get_companion_state()
         assert final_state["total_sessions"] == 2
         assert final_state["total_turns"] == 4
+
+        # Simulated server restart (cleared in-memory counted_sessions) reusing same sessionId
+        app.state.ws_manager.counted_sessions.clear()
+        with client.websocket_connect("/ws") as ws2_restart:
+            ws2_restart.receive_json()  # status
+            ws2_restart.send_json({"type": "hello", "sessionId": "sess-fam-2"})
+            ws2_restart.send_json(
+                {
+                    "type": "text_input",
+                    "sessionId": "sess-fam-2",
+                    "turnId": 2,
+                    "text": "Still here after restart",
+                    "mode": "text2text",
+                }
+            )
+            _receive_until(ws2_restart, "done")
+
+        after_restart = app.state.db.get_companion_state()
+        assert after_restart["total_sessions"] == 2
+        assert after_restart["total_turns"] == 5
+
+
+def test_greeting_includes_familiarity_and_tier_tone(tmp_path: Path) -> None:
+    captured: list[dict] = []
+    app = _make_test_app(
+        tmp_path,
+        tokens=["Welcome back!"],
+        captured_requests=captured,
+    )
+    with TestClient(app) as client:
+        old_ts = now_ms() - 10 * 86_400_000  # 10 days ago -> familiar tier
+        app.state.db.add_message(
+            role="user",
+            content="Earlier chat",
+            session_id="old",
+            turn_id=1,
+            mode="text2text",
+            created_at=old_ts,
+        )
+        app.state.db.add_message(
+            role="assistant",
+            content="Earlier reply",
+            session_id="old",
+            turn_id=1,
+            mode="text2text",
+            created_at=old_ts + 1000,
+        )
+        app.state.db.set_last_seen_at(now_ms() - 8 * 3600 * 1000)
+
+        with client.websocket_connect("/ws") as ws:
+            ws.receive_json()  # status
+            ws.send_json({"type": "hello", "sessionId": "sess-greet-tone"})
+            _receive_until(ws, "done")
+
+        greet_system = captured[-1]["messages"][0]["content"]
+        assert "known each other 10 days" in greet_system
+        assert TONE_GUIDANCE_BY_TIER["familiar"] in greet_system
+
+
+def test_ollama_error_still_increments_turn_and_session(tmp_path: Path) -> None:
+    cfg = load_config(Path("config.example.toml"))
+    cfg.paths.data_dir = str(tmp_path)
+    cfg.paths.db_path = str(tmp_path / "test.sqlite")
+    cfg.paths.vad_assets_dir = str(tmp_path / "vad")
+    cfg.paths.frontend_dist_dir = str(tmp_path / "dist")
+    Path(cfg.paths.vad_assets_dir).mkdir(parents=True, exist_ok=True)
+    Path(cfg.paths.frontend_dist_dir).mkdir(parents=True, exist_ok=True)
+    (Path(cfg.paths.frontend_dist_dir) / "index.html").write_text("<html>ok</html>")
+
+    def fail_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"error": "boom"})
+
+    app = create_app(
+        cfg,
+        enable_warmup=False,
+        ollama_client=OllamaClient(cfg.ollama, transport=httpx.MockTransport(fail_handler)),
+        stt_worker=SttWorker(cfg.stt, transcribe_fn=lambda _a, _c: {"text": "hi"}),
+        tts_worker=TtsWorker(
+            cfg.tts,
+            synth_fn=lambda _t, _c: (np.zeros(240, dtype=np.float32), 24000),
+            phonemizer_check_fn=lambda: tmp_path,
+        ),
+    )
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as ws:
+            ws.receive_json()  # status
+            ws.send_json({"type": "hello", "sessionId": "sess-err"})
+            ws.send_json(
+                {
+                    "type": "text_input",
+                    "sessionId": "sess-err",
+                    "turnId": 1,
+                    "text": "Testing error counting",
+                    "mode": "text2text",
+                }
+            )
+            err = ws.receive_json()
+            assert err["type"] == "error"
+
+        state = app.state.db.get_companion_state()
+        assert state["total_sessions"] == 1
+        assert state["total_turns"] == 1

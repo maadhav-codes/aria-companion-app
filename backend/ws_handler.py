@@ -419,6 +419,28 @@ class ClientSession:
         if self.pending_utterance_turn_id == turn.turn_id:
             self.pending_utterance_turn_id = None
 
+    def _save_user_message_and_count(self, turn: ActiveTurn) -> None:
+        if turn.is_greeting or not turn.user_text or turn.user_saved:
+            return
+        db = self.manager.db
+        already_counted = (
+            turn.session_id in self.manager.counted_sessions
+            or db.has_session_user_messages(turn.session_id)
+        )
+        db.add_message(
+            role="user",
+            content=turn.user_text,
+            session_id=turn.session_id,
+            turn_id=turn.turn_id,
+            mode=turn.mode,
+            status="completed",
+        )
+        turn.user_saved = True
+        db.increment_turn()
+        if not already_counted:
+            self.manager.counted_sessions.add(turn.session_id)
+            db.increment_session()
+
     def _persist_turn(self, turn: ActiveTurn, status: Literal["completed", "cancelled"]) -> None:
         if turn.finalized:
             return
@@ -437,20 +459,7 @@ class ClientSession:
                 )
             return
 
-        if turn.user_text and not turn.user_saved:
-            db.add_message(
-                role="user",
-                content=turn.user_text,
-                session_id=turn.session_id,
-                turn_id=turn.turn_id,
-                mode=turn.mode,
-                status="completed",
-            )
-            turn.user_saved = True
-            db.increment_turn()
-            if turn.session_id not in self.manager.counted_sessions:
-                self.manager.counted_sessions.add(turn.session_id)
-                db.increment_session()
+        self._save_user_message_and_count(turn)
 
         full_reply = "".join(turn.shown_text_parts).strip()
         if status == "completed" and full_reply:
@@ -735,16 +744,7 @@ class ClientSession:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await tts_task
             # Keep user message on ollama failure, no assistant DB write (Doc 01)
-            if not turn.is_greeting and turn.user_text and not turn.user_saved:
-                db.add_message(
-                    role="user",
-                    content=turn.user_text,
-                    session_id=turn.session_id,
-                    turn_id=turn.turn_id,
-                    mode=turn.mode,
-                    status="completed",
-                )
-                turn.user_saved = True
+            self._save_user_message_and_count(turn)
             turn.finalized = True
             self._clear_turn(turn)
             await self.send_error(exc.code, exc.message, turn_id=turn.turn_id)

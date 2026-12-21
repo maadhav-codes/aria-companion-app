@@ -394,3 +394,15 @@ class Database:
                 (session_id,),
             ).fetchall()
             return [str(r["content"]) for r in rows]
+
+    def has_session_user_messages(self, session_id: str) -> bool:
+        with self._lock:
+            row = self.conn.execute(
+                """
+                SELECT 1 FROM messages
+                WHERE session_id = ? AND role = 'user'
+                LIMIT 1;
+                """,
+                (session_id,),
+            ).fetchone()
+            return row is not None

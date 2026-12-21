@@ -46,6 +46,23 @@ MODE_RULES_VOICE = (
 MODE_RULES_TEXT = "Keep replies concise. Light markdown allowed, no long lists unless asked."
 
 InteractionMode = Literal["text2text", "text2speech", "speech2speech"]
+FamiliarityTier = Literal["new", "familiar", "close"]
+
+TONE_GUIDANCE_BY_TIER: dict[FamiliarityTier, str] = {
+    "new": (
+        "Tone: polite, warm, and welcoming. "
+        "Keep boundaries gentle; avoid teasing, sarcasm, or inside jokes."
+    ),
+    "familiar": (
+        "Tone: relaxed, casual, and friendly. "
+        "Use natural everyday warmth and light humor; keep teasing mild."
+    ),
+    "close": (
+        "Tone: playful, candid, and close. "
+        "Gentle teasing and banter are welcome; only reference the recent topics listed "
+        "above in the present tense (no 'remember when' stories)."
+    ),
+}
 
 
 class PromptBudgetError(ValueError):
@@ -105,17 +122,28 @@ class FactsBlockResult:
     token_usage: int
 
 
+def familiarity_tier(days_known: int) -> FamiliarityTier:
+    """Map days known to familiarity tier: new (<3), familiar (3-13), close (14+)."""
+    if days_known < 3:
+        return "new"
+    if days_known < 14:
+        return "familiar"
+    return "close"
+
+
 def build_familiarity_line(
     companion_state: dict[str, Any] | None,
     now_dt: datetime | None = None,
 ) -> str:
-    """Format concise familiarity context line for system prompt injection."""
+    """Format concise familiarity context and tier tone guidance for system prompt."""
     if companion_state is None:
         return ""
     now = now_dt if now_dt is not None else datetime.now().astimezone()
     now_ts_ms = int(now.timestamp() * 1000)
     first_met_at = int(companion_state.get("first_met_at", now_ts_ms))
     days = max(0, (now_ts_ms - first_met_at) // 86_400_000)
+    tier = familiarity_tier(days)
+    tone = TONE_GUIDANCE_BY_TIER[tier]
     sessions = int(companion_state.get("total_sessions", 0))
     raw_topics = companion_state.get("last_topics") or []
     topics = [str(t).strip() for t in raw_topics if str(t).strip()]
@@ -123,11 +151,11 @@ def build_familiarity_line(
         return (
             f"Relationship context: known each other {days} days, talked {sessions} times, "
             f"recent topics: {', '.join(topics)}. "
-            "Reference naturally when relevant; never recite these stats."
+            f"Reference naturally when relevant; never recite these stats.\n{tone}"
         )
     return (
         f"Relationship context: known each other {days} days, talked {sessions} times. "
-        "Reference naturally when relevant; never recite these stats."
+        f"Reference naturally when relevant; never recite these stats.\n{tone}"
     )
 
 
@@ -283,8 +311,26 @@ class PromptBuilder:
         return full_prompt, base_tokens, facts_result
 
     def validate_startup_budget(self, mode: InteractionMode = "text2text") -> int:
-        """Fail loud at startup if base system prompt exceeds max_system_tokens."""
-        _, base_tokens, _ = self.render_system_prompt(mode=mode, facts=[])
+        """Fail loud at startup if worst-case base system prompt exceeds max_system_tokens."""
+        worst_case_now = datetime.now().astimezone()
+        worst_case_state = {
+            "first_met_at": int(worst_case_now.timestamp() * 1000) - 365 * 86_400_000,
+            "total_sessions": 9999,
+            "total_turns": 99999,
+            "last_topics": [
+                "typescript-generics",
+                "sourdough-starter",
+                "landscape-photography",
+                "mechanical-keyboards",
+                "embedded-systems",
+            ],
+        }
+        _, base_tokens, _ = self.render_system_prompt(
+            mode=mode,
+            facts=[],
+            companion_state=worst_case_state,
+            now_dt=worst_case_now,
+        )
         return base_tokens
 
     def build_messages(
