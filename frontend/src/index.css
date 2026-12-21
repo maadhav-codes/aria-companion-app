@@ -3,3 +3,14 @@
 :root {
   color-scheme: dark;
 }
+
+dialog.facts-drawer:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.facts-drawer::backdrop {
+  background-color: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

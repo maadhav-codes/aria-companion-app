@@ -1,0 +1,459 @@
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import type { Fact, FactsResponse } from '../types/ws';
+
+interface FactsDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  onHistoryCleared: () => void;
+}
+
+function estimateFactListTokens(facts: Fact[]): number {
+  if (facts.length === 0) return 0;
+  const block = '  Known facts:\n' + facts.map((f) => `    - ${f.fact}`).join('\n');
+  return Math.ceil(block.length / 3.0);
+}
+
+function countExcludedFacts(facts: Fact[], budget: number): number {
+  const ordered = [...facts].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+  const lines = ['  Known facts:'];
+  let excluded = 0;
+  for (const item of ordered) {
+    const candidate = [...lines, `    - ${item.fact}`].join('\n');
+    if (Math.ceil(candidate.length / 3.0) <= budget) {
+      lines.push(`    - ${item.fact}`);
+    } else {
+      excluded += 1;
+    }
+  }
+  return excluded;
+}
+
+async function readApiError(res: Response): Promise<string> {
+  try {
+    const data = (await res.json()) as { error?: { message?: string } };
+    return data.error?.message || `Request failed (${res.status})`;
+  } catch {
+    return `Request failed (${res.status})`;
+  }
+}
+
+export function FactsDrawer({ open, onClose, onHistoryCleared }: FactsDrawerProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [facts, setFacts] = useState<Fact[]>([]);
+  const [tokenUsage, setTokenUsage] = useState(0);
+  const [tokenBudget, setTokenBudget] = useState(350);
+  const [newFact, setNewFact] = useState('');
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingText, setEditingText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const loadFacts = useCallback(async () => {
+    setError(null);
+    const res = await fetch('/api/facts');
+    if (!res.ok) {
+      setError(await readApiError(res));
+      return;
+    }
+    const data = (await res.json()) as FactsResponse;
+    setFacts(data.facts);
+    setTokenUsage(data.token_usage);
+    setTokenBudget(data.token_budget);
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+      void loadFacts();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [open, loadFacts]);
+
+  // Fallback light-dismiss for browsers without native <dialog closedby="any"> support
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+
+    const handleClick = (event: MouseEvent) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      const inside =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width;
+      if (!inside) {
+        dialog.close();
+      }
+    };
+    dialog.addEventListener('click', handleClick);
+    return () => dialog.removeEventListener('click', handleClick);
+  }, []);
+
+  const handleAddFact = async (e: FormEvent) => {
+    e.preventDefault();
+    const text = newFact.trim();
+    if (!text) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/facts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fact: text }),
+      });
+      if (!res.ok) {
+        setError(await readApiError(res));
+        return;
+      }
+      setNewFact('');
+      await loadFacts();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveEdit = async (fact: Fact) => {
+    const text = editingText.trim();
+    if (!text) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/facts/${fact.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fact: text, sort_order: fact.sort_order }),
+      });
+      if (!res.ok) {
+        setError(await readApiError(res));
+        return;
+      }
+      setEditingId(null);
+      setEditingText('');
+      await loadFacts();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMove = async (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= facts.length) return;
+    const a = facts[index];
+    const b = facts[target];
+    setBusy(true);
+    setError(null);
+    try {
+      const orderA = b.sort_order === a.sort_order ? target : b.sort_order;
+      const orderB = b.sort_order === a.sort_order ? index : a.sort_order;
+      const [r1, r2] = await Promise.all([
+        fetch(`/api/facts/${a.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fact: a.fact, sort_order: orderA }),
+        }),
+        fetch(`/api/facts/${b.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fact: b.fact, sort_order: orderB }),
+        }),
+      ]);
+      if (!r1.ok || !r2.ok) {
+        setError('Failed to reorder facts.');
+        return;
+      }
+      await loadFacts();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteFact = async (factId: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/facts/${factId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        setError(await readApiError(res));
+        return;
+      }
+      await loadFacts();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClearFacts = async () => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/facts', { method: 'DELETE' });
+      if (!res.ok) {
+        setError(await readApiError(res));
+        return;
+      }
+      await loadFacts();
+      setNotice('All facts cleared.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClearHistory = async () => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/messages', { method: 'DELETE' });
+      if (!res.ok) {
+        setError(await readApiError(res));
+        return;
+      }
+      onHistoryCleared();
+      setNotice('Chat history cleared (facts kept).');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExport = async () => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/export');
+      if (!res.ok) {
+        setError(await readApiError(res));
+        return;
+      }
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aria-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setNotice('Exported JSON download.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const effectiveTokens = Math.max(tokenUsage, estimateFactListTokens(facts));
+  const pct = Math.min(100, Math.round((effectiveTokens / Math.max(1, tokenBudget)) * 100));
+  const excludedCount = countExcludedFacts(facts, tokenBudget);
+  const overBudget = effectiveTokens > tokenBudget;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      aria-labelledby="facts-drawer-title"
+      onClose={() => {
+        if (open) onClose();
+      }}
+      className="facts-drawer m-0 ml-auto h-dvh max-h-dvh w-full max-w-md border-l border-zinc-800 bg-zinc-950 p-0 text-zinc-100 shadow-2xl"
+    >
+      <div className="flex h-full flex-col">
+        {/* Header */}
+        <header className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+          <h1 id="facts-drawer-title" className="text-base font-semibold">
+            Facts &amp; Memory
+          </h1>
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            className="rounded-lg px-2 py-1 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            aria-label="Close facts drawer"
+          >
+            ✕
+          </button>
+        </header>
+
+        {/* Token budget bar */}
+        <div className="border-b border-zinc-800/80 px-5 py-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-zinc-400">Token budget</span>
+            <span className={overBudget ? 'font-medium text-amber-400' : 'text-zinc-300'}>
+              {effectiveTokens} / {tokenBudget} tokens ({facts.length}/50 facts)
+            </span>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-800">
+            <div
+              className={`h-full transition-all ${overBudget ? 'bg-amber-500' : 'bg-indigo-500'}`}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          {overBudget && (
+            <p className="mt-2 text-xs text-amber-300">
+              Over budget: {excludedCount} lowest-priority fact{excludedCount === 1 ? '' : 's'} will
+              be excluded from prompts. Reorder or shorten facts to include all.
+            </p>
+          )}
+        </div>
+
+        {/* Add fact */}
+        <form onSubmit={handleAddFact} className="border-b border-zinc-800/80 px-5 py-3">
+          <label htmlFor="new-fact-input" className="sr-only">
+            Add a fact about you
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="new-fact-input"
+              type="text"
+              maxLength={200}
+              value={newFact}
+              onChange={(e) => setNewFact(e.target.value)}
+              placeholder="e.g., Lives in Ranchi, drinks black coffee"
+              autoFocus
+              className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={busy || !newFact.trim()}
+              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
+            >
+              Add
+            </button>
+          </div>
+          {error && <p className="mt-2 text-xs text-rose-400">{error}</p>}
+          {notice && <p className="mt-2 text-xs text-emerald-400">{notice}</p>}
+        </form>
+
+        {/* Facts list */}
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3">
+          {facts.length === 0 ? (
+            <p className="py-8 text-center text-xs text-zinc-500">
+              No saved facts yet. Add facts above so Aria knows them naturally.
+            </p>
+          ) : (
+            facts.map((fact, idx) => (
+              <div
+                key={fact.id}
+                className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2.5 text-sm"
+              >
+                {editingId === fact.id ? (
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      maxLength={200}
+                      value={editingText}
+                      onChange={(e) => setEditingText(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-sm text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                    />
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditingText('');
+                        }}
+                        className="rounded-md px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || !editingText.trim()}
+                        onClick={() => void handleSaveEdit(fact)}
+                        className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="break-words text-zinc-200">{fact.fact}</p>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={busy || idx === 0}
+                        onClick={() => void handleMove(idx, -1)}
+                        className="rounded p-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
+                        title="Move up (higher priority)"
+                        aria-label="Move fact up"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || idx === facts.length - 1}
+                        onClick={() => void handleMove(idx, 1)}
+                        className="rounded p-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
+                        title="Move down (lower priority)"
+                        aria-label="Move fact down"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setEditingId(fact.id);
+                          setEditingText(fact.fact);
+                        }}
+                        className="rounded px-1.5 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        aria-label="Edit fact"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDeleteFact(fact.id)}
+                        className="rounded px-1.5 py-1 text-xs text-rose-400 hover:bg-rose-950/60"
+                        aria-label="Delete fact"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Footer actions */}
+        <footer className="grid grid-cols-3 gap-2 border-t border-zinc-800 px-5 py-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleExport()}
+            className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+          >
+            Export JSON
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleClearHistory()}
+            className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-2 text-xs font-medium text-amber-300 hover:bg-amber-950/60 disabled:opacity-40"
+          >
+            Clear History
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleClearFacts()}
+            className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-2.5 py-2 text-xs font-medium text-rose-300 hover:bg-rose-950/60 disabled:opacity-40"
+          >
+            Clear Facts
+          </button>
+        </footer>
+      </div>
+    </dialog>
+  );
+}
