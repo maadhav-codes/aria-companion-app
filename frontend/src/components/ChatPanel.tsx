@@ -1,3 +1,4 @@
+import { ArrowRight, Mic, MoreHorizontal, Send, Square, Volume2, X } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { InteractionMode } from '../types/ws';
 import type { ComponentStatuses } from './StatusBadges';
@@ -60,7 +61,7 @@ interface ChatPanelProps {
 
 const MODES: Array<{ id: InteractionMode; label: string; hint: string }> = [
   { id: 'text2text', label: 'Text', hint: 'Fast text replies' },
-  { id: 'text2speech', label: 'Text → Voice', hint: 'Type, Aria speaks' },
+  { id: 'text2speech', label: 'Text to Voice', hint: 'Type, Aria speaks' },
   { id: 'speech2speech', label: 'Voice', hint: 'Hands-free VAD or Push-to-Talk' },
 ];
 
@@ -96,11 +97,15 @@ export function ChatPanel({
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const busy = activeTurnId !== null;
+  const hasStreamingAssistant = messages.some(
+    (m) => m.role === 'assistant' && m.status === 'streaming'
+  );
+  const showThinkingBubble = busy && !hasStreamingAssistant;
+
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
-  const busy = activeTurnId !== null;
+  }, [messages, showThinkingBubble]);
   const currentModeDisabled = isModeDisabled(mode, statuses);
   const needsVoiceUnlock = (mode === 'text2speech' || mode === 'speech2speech') && !audioUnlocked;
   const canSend =
@@ -136,20 +141,34 @@ export function ChatPanel({
                 type="button"
                 disabled={disabled}
                 aria-pressed={selected}
-                title={disabled ? `${m.label} unavailable (component error)` : m.hint}
+                title={
+                  disabled
+                    ? `${m.label} unavailable (component error)`
+                    : m.id === 'text2speech'
+                      ? `Type, ${companionName} speaks`
+                      : m.hint
+                }
                 onClick={() => {
                   if ((m.id === 'text2speech' || m.id === 'speech2speech') && !audioUnlocked) {
                     onUnlockAudio();
                   }
                   onModeChange(m.id);
                 }}
-                className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
                   selected
                     ? 'bg-indigo-500/85 text-white shadow-sm'
                     : 'text-zinc-300/80 hover:bg-white/[0.08] hover:text-white'
                 } disabled:cursor-not-allowed disabled:opacity-40`}
               >
-                {m.label}
+                {m.id === 'text2speech' ? (
+                  <>
+                    <span>Text</span>
+                    <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Voice</span>
+                  </>
+                ) : (
+                  m.label
+                )}
               </button>
             );
           })}
@@ -163,9 +182,10 @@ export function ChatPanel({
           <button
             type="button"
             onClick={onUnlockAudio}
-            className="shrink-0 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500"
           >
-            Enable Voice
+            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Enable Voice</span>
           </button>
         </div>
       )}
@@ -180,10 +200,10 @@ export function ChatPanel({
           <button
             type="button"
             onClick={onDismissError}
-            className="shrink-0 text-rose-300 hover:text-white"
+            className="shrink-0 rounded p-0.5 text-rose-300 hover:bg-rose-900/50 hover:text-white"
             aria-label="Dismiss error"
           >
-            ✕
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -231,7 +251,15 @@ export function ChatPanel({
                     }`}
                   >
                     <p className="whitespace-pre-wrap break-words">
-                      {msg.content || (msg.status === 'streaming' ? '…' : '')}
+                      {msg.content ||
+                        (msg.status === 'streaming' ? (
+                          <MoreHorizontal
+                            className="h-4 w-4 animate-pulse text-zinc-300"
+                            aria-label="Thinking"
+                          />
+                        ) : (
+                          ''
+                        ))}
                     </p>
                     {msg.status === 'cancelled' && (
                       <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-amber-400/90">
@@ -251,6 +279,14 @@ export function ChatPanel({
               </div>
             );
           })
+        )}
+        {showThinkingBubble && (
+          <div className="flex flex-row items-end gap-2" role="status" aria-live="polite">
+            <div className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/40 px-3.5 py-2.5 text-xs text-zinc-300 backdrop-blur-md">
+              <MoreHorizontal className="h-4 w-4 animate-pulse text-zinc-300" aria-hidden="true" />
+              <span>{companionName} is thinking…</span>
+            </div>
+          </div>
         )}
         <div ref={listEndRef} />
       </div>
@@ -311,7 +347,7 @@ export function ChatPanel({
                     {!audioUnlocked
                       ? 'Enable voice above to start listening'
                       : vadActive
-                        ? 'Listening hands-free — speak naturally to Aria'
+                        ? `Listening hands-free — speak naturally to ${companionName}`
                         : 'Starting microphone VAD...'}
                   </span>
                 </div>
@@ -322,13 +358,16 @@ export function ChatPanel({
                   onPointerDown={onPttStart}
                   onPointerUp={onPttEnd}
                   onPointerLeave={onPttEnd}
-                  className={`h-[44px] flex-1 select-none rounded-xl border text-xs font-medium transition ${
+                  className={`inline-flex h-[44px] flex-1 select-none items-center justify-center gap-2 rounded-xl border text-xs font-medium transition ${
                     pttRecording
                       ? 'border-cyan-400 bg-cyan-600 text-white'
                       : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
                   } disabled:cursor-not-allowed disabled:opacity-40`}
                 >
-                  {pttRecording ? 'Recording… release to send' : 'Hold Spacebar or press here to talk'}
+                  <Mic className={`h-3.5 w-3.5 shrink-0 ${pttRecording ? 'animate-pulse' : ''}`} aria-hidden="true" />
+                  <span>
+                    {pttRecording ? 'Recording… release to send' : 'Hold Spacebar or press here to talk'}
+                  </span>
                 </button>
               )}
 
@@ -336,18 +375,19 @@ export function ChatPanel({
                 <button
                   type="button"
                   onClick={onCancel}
-                  className="h-[44px] shrink-0 rounded-xl bg-rose-600 px-4 text-sm font-medium text-white hover:bg-rose-500"
+                  className="inline-flex h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-medium text-white hover:bg-rose-500"
                 >
-                  Stop
+                  <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  <span>Stop</span>
                 </button>
               )}
             </div>
           </div>
         ) : (
-          <div className="flex items-end gap-2">
+          <div className="flex items-stretch gap-2">
             <textarea
               ref={inputRef}
-              rows={2}
+              rows={1}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -371,23 +411,25 @@ export function ChatPanel({
                     : `Message ${companionName}...`
               }
               disabled={!connected || currentModeDisabled}
-              className="min-h-[44px] flex-1 resize-none rounded-xl border border-white/12 bg-zinc-950/40 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400/80 backdrop-blur-md focus:border-indigo-400/80 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-[44px] flex-1 resize-none rounded-xl border border-white/12 bg-zinc-950/40 px-3.5 py-[11px] text-sm leading-5 text-zinc-100 placeholder:text-zinc-400/80 backdrop-blur-md focus:border-indigo-400/80 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
             {busy ? (
               <button
                 type="button"
                 onClick={onCancel}
-                className="h-[44px] shrink-0 rounded-xl bg-rose-600 px-4 text-sm font-medium text-white transition hover:bg-rose-500"
+                className="inline-flex h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-medium text-white transition hover:bg-rose-500"
               >
-                Stop
+                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Stop</span>
               </button>
             ) : (
               <button
                 type="submit"
                 disabled={!canSend}
-                className="h-[44px] shrink-0 rounded-xl bg-indigo-600 px-4 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Send
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Send</span>
               </button>
             )}
           </div>

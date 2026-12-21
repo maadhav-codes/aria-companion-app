@@ -1,3 +1,4 @@
+import { Menu } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AudioPlayer } from './audio/audioPlayer';
 import { BackchannelPlayer, pickBackchannelKind } from './audio/backchannelPlayer';
@@ -741,20 +742,7 @@ export default function App() {
             aria-label="Open settings and memory"
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-xs font-medium text-zinc-200 backdrop-blur transition hover:bg-white/[0.12] hover:text-white"
           >
-            <svg
-              className="h-3.5 w-3.5 text-zinc-300"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="4" y1="6" x2="20" y2="6" />
-              <line x1="4" y1="12" x2="20" y2="12" />
-              <line x1="4" y1="18" x2="20" y2="18" />
-            </svg>
+            <Menu className="h-3.5 w-3.5 text-zinc-300" strokeWidth={1.8} aria-hidden="true" />
             <span>Settings</span>
           </button>
         </header>

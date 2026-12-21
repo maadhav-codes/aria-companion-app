@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, Brain, Pencil, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { SCENE_LABEL, SCENE_LIST, type SceneOverride } from '../lib/timeOfDay';
 import type {
@@ -85,6 +86,14 @@ async function readApiError(res: Response): Promise<string> {
   }
 }
 
+type DrawerTab = 'persona' | 'memory' | 'scene';
+
+const DRAWER_TABS: Array<{ id: DrawerTab; label: string }> = [
+  { id: 'persona', label: 'Persona' },
+  { id: 'memory', label: 'Memory' },
+  { id: 'scene', label: 'Scene & Audio' },
+];
+
 export function FactsDrawer({
   open,
   onClose,
@@ -99,6 +108,15 @@ export function FactsDrawer({
   onCompanionNameChange,
 }: FactsDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [activeTab, setActiveTab] = useState<DrawerTab>('persona');
+  const [confirmAction, setConfirmAction] = useState<'history' | 'facts' | null>(null);
+  const [sceneStatus, setSceneStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const savedSettingsRef = useRef({
+    companion_name: 'Aria',
+    user_name: 'Friend',
+    personality_traits: 'warm, witty, attentive, playful, grounded',
+    tts_voice: 'af_heart',
+  });
   const [facts, setFacts] = useState<Fact[]>([]);
   const [summaries, setSummaries] = useState<SessionSummary[]>([]);
   const [tokenUsage, setTokenUsage] = useState(0);
@@ -131,6 +149,12 @@ export function FactsDrawer({
       setUserName(data.user_name);
       setPersonalityTraits(data.personality_traits);
       setTtsVoice(data.tts_voice);
+      savedSettingsRef.current = {
+        companion_name: data.companion_name,
+        user_name: data.user_name,
+        personality_traits: data.personality_traits,
+        tts_voice: data.tts_voice,
+      };
       if (data.available_voices.length > 0) {
         setAvailableVoices(data.available_voices);
       }
@@ -167,9 +191,12 @@ export function FactsDrawer({
       if (!dialog.open) {
         dialog.showModal();
       }
+      setConfirmAction(null);
+      setSceneStatus('idle');
       void loadSettings();
       void loadFacts();
     } else if (dialog.open) {
+      setConfirmAction(null);
       dialog.close();
     }
   }, [open, loadFacts, loadSettings]);
@@ -200,6 +227,12 @@ export function FactsDrawer({
       setUserName(data.user_name);
       setPersonalityTraits(data.personality_traits);
       setTtsVoice(data.tts_voice);
+      savedSettingsRef.current = {
+        companion_name: data.companion_name,
+        user_name: data.user_name,
+        personality_traits: data.personality_traits,
+        tts_voice: data.tts_voice,
+      };
       onCompanionNameChange(data.companion_name);
       onSceneOverrideChange(data.scene_override);
       setSettingsNotice('Saved — takes effect on next reply.');
@@ -207,6 +240,28 @@ export function FactsDrawer({
       setSettingsError('Could not save settings.');
     } finally {
       setSettingsSaving(false);
+    }
+  };
+
+  const handleSelectScene = async (opt: SceneOverride) => {
+    onSceneOverrideChange(opt);
+    setSceneStatus('saving');
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...savedSettingsRef.current,
+          scene_override: opt,
+        }),
+      });
+      if (!res.ok) {
+        setSceneStatus('error');
+        return;
+      }
+      setSceneStatus('saved');
+    } catch {
+      setSceneStatus('error');
     }
   };
 
@@ -337,6 +392,7 @@ export function FactsDrawer({
       }
       await loadFacts();
       setNotice('All facts cleared.');
+      setConfirmAction(null);
     } finally {
       setBusy(false);
     }
@@ -354,6 +410,7 @@ export function FactsDrawer({
       }
       onHistoryCleared();
       setNotice('Chat history cleared (facts kept).');
+      setConfirmAction(null);
     } finally {
       setBusy(false);
     }
@@ -409,20 +466,57 @@ export function FactsDrawer({
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
-            className="rounded-lg px-2 py-1 text-sm text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
             aria-label="Close settings drawer"
           >
-            ✕
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </header>
 
-        {/* Scrollable body: persona/voice + preferences + facts */}
+        {/* Tabs */}
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="grid grid-cols-3 gap-1 border-b border-white/10 px-4 py-2"
+        >
+          {DRAWER_TABS.map((tab) => {
+            const selected = activeTab === tab.id;
+            const Icon =
+              tab.id === 'persona' ? Sparkles : tab.id === 'memory' ? Brain : SlidersHorizontal;
+            return (
+              <button
+                key={tab.id}
+                id={`settings-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`settings-panel-${tab.id}`}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setConfirmAction(null);
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                  selected
+                    ? 'bg-white/12 text-white shadow-sm'
+                    : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Scrollable tab panel */}
         <div className="min-h-0 flex-1 overflow-y-auto">
+        {activeTab === 'persona' && (
+        <div role="tabpanel" id="settings-panel-persona" aria-labelledby="settings-tab-persona">
         {/* Persona & Voice */}
         <form
           onSubmit={(e) => void handleSaveSettings(e)}
           aria-label="Persona and voice settings"
-          className="space-y-3 border-b border-white/10 px-5 py-4"
+          className="space-y-3 px-5 py-4"
         >
           <div className="flex items-center justify-between">
             <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
@@ -529,8 +623,42 @@ export function FactsDrawer({
             </select>
           </label>
 
+          {settingsError && <p className="text-xs text-rose-400">{settingsError}</p>}
+          {settingsNotice && <p className="text-xs text-emerald-400">{settingsNotice}</p>}
+        </form>
+        </div>
+        )}
+
+        {activeTab === 'scene' && (
+        <div
+          role="tabpanel"
+          id="settings-panel-scene"
+          aria-labelledby="settings-tab-scene"
+          className="space-y-4 px-5 py-4"
+        >
           <div className="space-y-1.5">
-            <span className="block text-[11px] text-zinc-400">Background scene</span>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Background scene
+              </p>
+              <span
+                className={`text-[11px] ${
+                  sceneStatus === 'saved'
+                    ? 'text-emerald-400'
+                    : sceneStatus === 'error'
+                      ? 'text-amber-400'
+                      : 'text-zinc-500'
+                }`}
+              >
+                {sceneStatus === 'saving'
+                  ? 'Saving…'
+                  : sceneStatus === 'saved'
+                    ? 'Saved'
+                    : sceneStatus === 'error'
+                      ? 'Local only'
+                      : 'Applies immediately'}
+              </span>
+            </div>
             <div
               className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1"
               role="group"
@@ -540,10 +668,7 @@ export function FactsDrawer({
                 <button
                   key={opt}
                   type="button"
-                  onClick={() => {
-                    onSceneOverrideChange(opt);
-                    setSettingsNotice(null);
-                  }}
+                  onClick={() => void handleSelectScene(opt)}
                   aria-pressed={sceneOverride === opt}
                   className={`flex-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
                     sceneOverride === opt
@@ -555,17 +680,15 @@ export function FactsDrawer({
                 </button>
               ))}
             </div>
+            <p className="text-[11px] text-zinc-500">
+              {sceneStatus === 'error'
+                ? 'Applied locally — could not sync to server.'
+                : 'Scene changes take effect and save immediately.'}
+            </p>
           </div>
 
-          {settingsError && <p className="text-xs text-rose-400">{settingsError}</p>}
-          {settingsNotice && <p className="text-xs text-emerald-400">{settingsNotice}</p>}
-        </form>
-
-        {/* Preferences */}
-        <section
-          aria-label="Companion preferences"
-          className="space-y-2 border-b border-white/10 px-5 py-3"
-        >
+          {/* Preferences */}
+          <section aria-label="Companion preferences" className="space-y-2 border-t border-white/10 pt-4">
           <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
             Companion
           </p>
@@ -622,7 +745,11 @@ export function FactsDrawer({
             </button>
           </div>
         </section>
+        </div>
+        )}
 
+        {activeTab === 'memory' && (
+        <div role="tabpanel" id="settings-panel-memory" aria-labelledby="settings-tab-memory">
         {/* Token budget bar */}
         <div className="border-b border-white/10 px-5 py-3">
           <p className="mb-2 text-[11px] text-zinc-400">
@@ -643,10 +770,10 @@ export function FactsDrawer({
           {summaries.length > 0 && (
             <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-2.5">
               <p className="text-[11px] font-medium text-zinc-300">Recent sessions</p>
-              <ul className="mt-1.5 space-y-1 text-[11px] text-zinc-400">
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-zinc-400">
                 {summaries.slice(0, 3).map((s) => (
                   <li key={s.session_id} className="leading-snug">
-                    • {s.summary}
+                    {s.summary}
                   </li>
                 ))}
               </ul>
@@ -673,7 +800,6 @@ export function FactsDrawer({
               value={newFact}
               onChange={(e) => setNewFact(e.target.value)}
               placeholder="e.g., Lives in Ranchi, drinks black coffee"
-              autoFocus
               className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
             />
             <button
@@ -738,21 +864,21 @@ export function FactsDrawer({
                         type="button"
                         disabled={busy || idx === 0}
                         onClick={() => void handleMove(idx, -1)}
-                        className="rounded p-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
+                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
                         title="Move up (higher priority)"
                         aria-label="Move fact up"
                       >
-                        ↑
+                        <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         disabled={busy || idx === facts.length - 1}
                         onClick={() => void handleMove(idx, 1)}
-                        className="rounded p-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
+                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
                         title="Move down (lower priority)"
                         aria-label="Move fact down"
                       >
-                        ↓
+                        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -761,19 +887,20 @@ export function FactsDrawer({
                           setEditingId(fact.id);
                           setEditingText(fact.fact);
                         }}
-                        className="rounded px-1.5 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        title="Edit fact"
                         aria-label="Edit fact"
                       >
-                        Edit
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void handleDeleteFact(fact.id)}
-                        className="rounded px-1.5 py-1 text-xs text-rose-400 hover:bg-rose-950/60"
+                        className="rounded p-1 text-rose-400 hover:bg-rose-950/60"
                         aria-label="Delete fact"
                       >
-                        ✕
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -783,33 +910,71 @@ export function FactsDrawer({
           )}
         </div>
         </div>
+        )}
+        </div>
 
         {/* Footer actions */}
-        <footer className="grid grid-cols-3 gap-2 border-t border-zinc-800 px-5 py-3">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleExport()}
-            className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
-          >
-            Export JSON
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleClearHistory()}
-            className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-2 text-xs font-medium text-amber-300 hover:bg-amber-950/60 disabled:opacity-40"
-          >
-            Clear History
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleClearFacts()}
-            className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-2.5 py-2 text-xs font-medium text-rose-300 hover:bg-rose-950/60 disabled:opacity-40"
-          >
-            Clear Facts
-          </button>
+        <footer className="border-t border-zinc-800 px-5 py-3">
+          {confirmAction ? (
+            <div className="space-y-2.5" role="alertdialog" aria-label="Confirm destructive action">
+              <p className="text-xs text-zinc-200">
+                {confirmAction === 'history'
+                  ? 'Clear all chat history? Saved facts will be kept.'
+                  : 'Delete all saved facts? This cannot be undone.'}
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmAction(null)}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void (confirmAction === 'history' ? handleClearHistory() : handleClearFacts())
+                  }
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 ${
+                    confirmAction === 'history'
+                      ? 'bg-amber-600 hover:bg-amber-500'
+                      : 'bg-rose-600 hover:bg-rose-500'
+                  }`}
+                >
+                  {confirmAction === 'history' ? 'Confirm Clear History' : 'Confirm Clear Facts'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleExport()}
+                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+              >
+                Export JSON
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmAction('history')}
+                className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-2 text-xs font-medium text-amber-300 hover:bg-amber-950/60 disabled:opacity-40"
+              >
+                Clear History
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmAction('facts')}
+                className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-2.5 py-2 text-xs font-medium text-rose-300 hover:bg-rose-950/60 disabled:opacity-40"
+              >
+                Clear Facts
+              </button>
+            </div>
+          )}
         </footer>
       </div>
     </dialog>
