@@ -15,6 +15,7 @@ import {
   canTriggerTap,
   pickTapReaction,
   resolveHitArea,
+  type HitAreaKind,
   type TapReaction,
 } from './tapReactions';
 import {
@@ -109,6 +110,11 @@ export class AvatarController {
   private lastWidth = 0;
   private lastHeight = 0;
   private needsResize = false;
+  private hoverClientX: number | null = null;
+  private hoverClientY: number | null = null;
+  private hoverDirty = false;
+  private isHoveringModel = false;
+  private lastHoverCheckMs = 0;
 
   constructor(options: AvatarControllerOptions) {
     this.container = options.container;
@@ -204,6 +210,7 @@ export class AvatarController {
       });
       this.resizeObserver.observe(this.container);
       window.addEventListener('pointermove', this.handlePointerMove, { passive: true });
+      view.addEventListener('pointerleave', this.handlePointerLeave, { passive: true });
 
       // Single Pixi ticker loop drives update + overrides + render.
       this.app.ticker.add(this.tick);
@@ -345,9 +352,59 @@ export class AvatarController {
     }, nextYawnDelayMs());
   }
 
-  public triggerTap(normX: number, normY: number): TapReaction | null {
+  private hitTestModel(clientX: number, clientY: number, rerender = true): HitAreaKind | null {
+    if (!this.app || !this.model || this.destroyed) return null;
+
+    const view = this.app.view as HTMLCanvasElement;
+    const rect = view.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    if (localX < 0 || localX > rect.width || localY < 0 || localY > rect.height) {
+      return null;
+    }
+
+    // Fast bounding-box rejection before reading back WebGL pixels.
+    const bounds = this.model.getBounds();
+    if (!bounds.contains(localX, localY)) {
+      return null;
+    }
+
+    const renderer = this.app.renderer as PIXI.Renderer;
+    const gl = renderer.gl;
+    let alpha = 255;
+    if (gl && typeof gl.readPixels === 'function') {
+      const fbW = gl.drawingBufferWidth;
+      const fbH = gl.drawingBufferHeight;
+      const fbX = Math.floor((localX / rect.width) * fbW);
+      const fbY = Math.floor(((rect.height - localY) / rect.height) * fbH);
+      if (fbX < 0 || fbX >= fbW || fbY < 0 || fbY >= fbH) {
+        return null;
+      }
+      // On click events, re-render first because preserveDrawingBuffer defaults to false.
+      if (rerender) {
+        renderer.render(this.app.stage);
+      }
+      const pixel = new Uint8Array(4);
+      gl.readPixels(fbX, fbY, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      alpha = pixel[3];
+    }
+
+    const modelHeight = this.model.internalModel.originalHeight;
+    const modelNormY =
+      modelHeight > 0
+        ? this.model.toModelPosition(new PIXI.Point(localX, localY)).y / modelHeight
+        : bounds.height > 0
+          ? (localY - bounds.y) / bounds.height
+          : -1;
+
+    return resolveHitArea(modelNormY, alpha);
+  }
+
+  public triggerTap(clientX: number, clientY: number): TapReaction | null {
     if (this.destroyed || !this.model) return null;
-    const area = resolveHitArea(normX, normY);
+    const area = this.hitTestModel(clientX, clientY);
     if (!area) return null;
     const now = performance.now();
     if (!canTriggerTap(this.lastTapMs, now, this.state)) return null;
@@ -454,6 +511,10 @@ export class AvatarController {
   }
 
   private handlePointerMove = (e: PointerEvent): void => {
+    this.hoverClientX = e.clientX;
+    this.hoverClientY = e.clientY;
+    this.hoverDirty = true;
+
     if (this.reducedMotion) return;
     const rect = this.container.getBoundingClientRect();
     const cx = rect.left + rect.width * 0.5;
@@ -463,6 +524,20 @@ export class AvatarController {
     this.gazeTargetX = clamp(nx, -1, 1);
     this.gazeTargetY = clamp(ny, -1, 1);
   };
+
+  private handlePointerLeave = (): void => {
+    this.hoverClientX = null;
+    this.hoverClientY = null;
+    this.hoverDirty = false;
+    this.setHoverCursor(false);
+  };
+
+  private setHoverCursor(hovering: boolean): void {
+    if (this.isHoveringModel === hovering || !this.app) return;
+    this.isHoveringModel = hovering;
+    const view = this.app.view as HTMLCanvasElement;
+    view.style.cursor = hovering ? 'pointer' : 'default';
+  }
 
   private handleReducedMotionChange = (e: MediaQueryListEvent): void => {
     this.reducedMotion = e.matches;
@@ -561,6 +636,17 @@ export class AvatarController {
     try {
       this.model.update(dtMs);
       this.app.renderer.render(this.app.stage);
+      if (
+        this.hoverDirty &&
+        this.hoverClientX !== null &&
+        this.hoverClientY !== null &&
+        now - this.lastHoverCheckMs >= 50
+      ) {
+        this.hoverDirty = false;
+        this.lastHoverCheckMs = now;
+        const hovering = this.hitTestModel(this.hoverClientX, this.hoverClientY, false) !== null;
+        this.setHoverCursor(hovering);
+      }
     } catch (err) {
       const stack = err instanceof Error ? err.stack || err.message : String(err);
       console.error('[Avatar] Render loop error:', stack);
@@ -637,6 +723,10 @@ export class AvatarController {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     window.removeEventListener('pointermove', this.handlePointerMove);
+    if (this.app) {
+      const view = this.app.view as HTMLCanvasElement;
+      view.removeEventListener('pointerleave', this.handlePointerLeave);
+    }
     this.motionMedia?.removeEventListener('change', this.handleReducedMotionChange);
     if (this.app) {
       this.app.ticker.remove(this.tick);

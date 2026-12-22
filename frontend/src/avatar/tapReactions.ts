@@ -5,6 +5,8 @@ export type HitAreaKind = 'head' | 'body';
 
 export const TAP_COOLDOWN_MS = 3_000;
 export const TAP_REACTION_DISPLAY_MS = 2_600;
+export const HIT_ALPHA_THRESHOLD = 20;
+export const HEAD_BODY_SPLIT_Y = 0.37;
 
 export interface TapReaction {
   area: HitAreaKind;
@@ -52,12 +54,12 @@ const BODY_REACTIONS: Record<IdleMood, ReadonlyArray<{ line: string; emotion: Al
   ],
 };
 
-export function resolveHitArea(normX: number, normY: number): HitAreaKind | null {
-  // Ignore clicks in the far margins outside Hiyori's framed silhouette.
-  if (normX < 0.2 || normX > 0.8 || normY < 0.05 || normY > 0.98) {
+export function resolveHitArea(modelNormY: number, alpha: number): HitAreaKind | null {
+  // Ignore clicks on transparent background pixels or outside model bounds.
+  if (alpha < HIT_ALPHA_THRESHOLD || modelNormY < 0 || modelNormY > 1) {
     return null;
   }
-  return normY < 0.48 ? 'head' : 'body';
+  return modelNormY < HEAD_BODY_SPLIT_Y ? 'head' : 'body';
 }
 
 export function canTriggerTap(

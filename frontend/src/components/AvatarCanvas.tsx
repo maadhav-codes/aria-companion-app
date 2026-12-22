@@ -85,16 +85,12 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
   }, [modelUrl, attempt]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const normX = (e.clientX - rect.left) / rect.width;
-    const normY = (e.clientY - rect.top) / rect.height;
-    controllerRef.current?.triggerTap(normX, normY);
+    controllerRef.current?.triggerTap(e.clientX, e.clientY);
   };
 
   return (
     <div
-      className="relative flex h-full w-full cursor-pointer items-center justify-center overflow-hidden"
+      className="relative flex h-full w-full items-center justify-center overflow-hidden"
       onClick={handleCanvasClick}
     >
       <div ref={containerRef} className="h-full w-full" />

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  HEAD_BODY_SPLIT_Y,
+  HIT_ALPHA_THRESHOLD,
   TAP_COOLDOWN_MS,
   canTriggerTap,
   pickTapReaction,
@@ -7,11 +9,14 @@ import {
 } from './tapReactions';
 
 describe('tapReactions', () => {
-  it('resolves head vs body hit areas and ignores outer margins', () => {
-    expect(resolveHitArea(0.5, 0.25)).toBe('head');
-    expect(resolveHitArea(0.5, 0.65)).toBe('body');
-    expect(resolveHitArea(0.05, 0.5)).toBeNull();
-    expect(resolveHitArea(0.95, 0.5)).toBeNull();
+  it('resolves head vs body hit areas only on opaque model pixels', () => {
+    expect(resolveHitArea(HEAD_BODY_SPLIT_Y - 0.1, 255)).toBe('head');
+    expect(resolveHitArea(HEAD_BODY_SPLIT_Y + 0.15, 255)).toBe('body');
+    expect(resolveHitArea(0.25, 0)).toBeNull();
+    expect(resolveHitArea(0.65, HIT_ALPHA_THRESHOLD - 1)).toBeNull();
+    expect(resolveHitArea(0.65, HIT_ALPHA_THRESHOLD)).toBe('body');
+    expect(resolveHitArea(-0.1, 255)).toBeNull();
+    expect(resolveHitArea(1.1, 255)).toBeNull();
   });
 
   it('enforces 3s cooldown and blocks during active conversation states', () => {
