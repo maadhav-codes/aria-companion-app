@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request, Response, status
@@ -31,8 +32,43 @@ KOKORO_VOICE_IDS = {v["id"] for v in KOKORO_VOICES}
 VALID_SCENE_OVERRIDES = ("auto", "morning", "afternoon", "evening", "night")
 
 
+def discover_avatar_models(cfg: AppConfig) -> list[dict[str, str]]:
+    """Discover installed Live2D .model3.json files under public/live2d (or dist/live2d)."""
+    candidates = [
+        Path(cfg.paths.vad_assets_dir).parent / "live2d",
+        Path(cfg.paths.frontend_dist_dir) / "live2d",
+    ]
+    models: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+    for live2d_dir in candidates:
+        if not live2d_dir.is_dir():
+            continue
+        for entry in sorted(live2d_dir.iterdir()):
+            if not entry.is_dir():
+                continue
+            model_files = sorted(entry.glob("*.model3.json"))
+            if not model_files:
+                continue
+            model_file = model_files[0]
+            url = f"/live2d/{entry.name}/{model_file.name}"
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
+            models.append({"id": entry.name, "label": entry.name, "url": url})
+    if cfg.avatar.model_url not in seen_urls:
+        models.insert(
+            0,
+            {
+                "id": Path(cfg.avatar.model_url).parent.name or "default",
+                "label": f"{Path(cfg.avatar.model_url).parent.name or 'Default'} (configured)",
+                "url": cfg.avatar.model_url,
+            },
+        )
+    return models
+
+
 def apply_settings_to_config(cfg: AppConfig, overrides: dict[str, Any]) -> None:
-    """Apply persisted persona/voice overrides in-place so workers & builders see them live."""
+    """Apply persisted settings overrides in-place so workers & builders see them live."""
     companion_name = overrides.get("companion_name")
     if isinstance(companion_name, str) and companion_name.strip():
         cfg.persona.companion_name = companion_name.strip()
@@ -45,6 +81,9 @@ def apply_settings_to_config(cfg: AppConfig, overrides: dict[str, Any]) -> None:
     tts_voice = overrides.get("tts_voice")
     if isinstance(tts_voice, str) and tts_voice.strip():
         cfg.tts.voice = tts_voice.strip()
+    avatar_model_url = overrides.get("avatar_model_url")
+    if isinstance(avatar_model_url, str) and avatar_model_url.strip():
+        cfg.avatar.model_url = avatar_model_url.strip()
 
 
 def _serialize_settings(cfg: AppConfig, overrides: dict[str, Any]) -> dict[str, Any]:
@@ -59,7 +98,9 @@ def _serialize_settings(cfg: AppConfig, overrides: dict[str, Any]) -> dict[str, 
         "personality_traits": cfg.persona.personality_traits,
         "tts_voice": cfg.tts.voice,
         "scene_override": scene_override,
+        "avatar_model_url": cfg.avatar.model_url,
         "available_voices": voices,
+        "available_models": discover_avatar_models(cfg),
     }
 
 
@@ -127,6 +168,7 @@ class SettingsUpdateBody(BaseModel):
     personality_traits: str = Field(min_length=1, max_length=240)
     tts_voice: str = Field(min_length=1, max_length=64)
     scene_override: str | None = None
+    avatar_model_url: str | None = None
 
 
 def _get_db(request: Request) -> Database:
@@ -310,6 +352,18 @@ async def update_settings(body: SettingsUpdateBody, request: Request) -> Any:
             )
         scene_override = body.scene_override
 
+    available_model_urls = {m["url"] for m in discover_avatar_models(cfg)}
+    avatar_model_url = existing.get("avatar_model_url", cfg.avatar.model_url)
+    if body.avatar_model_url is not None:
+        candidate_url = body.avatar_model_url.strip()
+        if candidate_url not in available_model_urls and candidate_url != cfg.avatar.model_url:
+            return error_response(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "validation_error",
+                f"Unknown Live2D model URL: '{candidate_url}'.",
+            )
+        avatar_model_url = candidate_url
+
     candidate_cfg = cfg.model_copy(deep=True)
     new_overrides = {
         "companion_name": companion_name,
@@ -317,6 +371,7 @@ async def update_settings(body: SettingsUpdateBody, request: Request) -> Any:
         "personality_traits": personality_traits,
         "tts_voice": tts_voice,
         "scene_override": scene_override,
+        "avatar_model_url": avatar_model_url,
     }
     apply_settings_to_config(candidate_cfg, new_overrides)
     try:

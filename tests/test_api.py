@@ -178,14 +178,18 @@ def test_settings_get_put_and_validation(tmp_path: Path) -> None:
         assert initial["tts_voice"] == "af_heart"
         assert initial["scene_override"] == "auto"
         assert any(v["id"] == "af_heart" for v in initial["available_voices"])
+        assert initial["avatar_model_url"] == client.app.state.config.avatar.model_url
+        assert any(m["url"] == initial["avatar_model_url"] for m in initial["available_models"])
 
-        # Update persona, voice, and scene
+        # Update persona, voice, scene, and avatar model
+        chosen_model = initial["available_models"][-1]["url"]
         payload = {
             "companion_name": "Luna",
             "user_name": "Mayur",
             "personality_traits": "calm, cozy, empathetic, unhurried, gentle",
             "tts_voice": "bf_emma",
             "scene_override": "night",
+            "avatar_model_url": chosen_model,
         }
         r = client.put("/api/settings", json=payload)
         assert r.status_code == 200
@@ -194,13 +198,22 @@ def test_settings_get_put_and_validation(tmp_path: Path) -> None:
         assert updated["user_name"] == "Mayur"
         assert updated["tts_voice"] == "bf_emma"
         assert updated["scene_override"] == "night"
+        assert updated["avatar_model_url"] == chosen_model
 
         # Persisted in SQLite and applied live to app.state.config
         cfg = client.app.state.config
         assert cfg.persona.companion_name == "Luna"
         assert cfg.persona.user_name == "Mayur"
         assert cfg.tts.voice == "bf_emma"
+        assert cfg.avatar.model_url == chosen_model
         assert db.get_settings_overrides()["scene_override"] == "night"
+        assert db.get_settings_overrides()["avatar_model_url"] == chosen_model
+
+        # Validation: unknown avatar model URL
+        bad_model = {**payload, "avatar_model_url": "/live2d/DoesNotExist/model.model3.json"}
+        r = client.put("/api/settings", json=bad_model)
+        assert r.status_code == 422
+        assert r.json()["error"]["code"] == "validation_error"
 
         # Validation: unsupported voice
         bad_voice = {**payload, "tts_voice": "nonexistent_voice"}

@@ -63,6 +63,16 @@ export default function App() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [companionName, setCompanionName] = useState('Aria');
+  const [avatarModelUrl, setAvatarModelUrl] = useState<string>(() => {
+    try {
+      const saved = window.localStorage.getItem('aria_avatar_model_url');
+      return saved && saved.startsWith('/live2d/')
+        ? saved
+        : '/live2d/Hiyori/hiyori_free_t08.model3.json';
+    } catch {
+      return '/live2d/Hiyori/hiyori_free_t08.model3.json';
+    }
+  });
   const [proactiveEnabled, setProactiveEnabled] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem('aria_proactive_enabled');
@@ -115,6 +125,14 @@ export default function App() {
       // ignore storage errors
     }
   }, [sceneOverride]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('aria_avatar_model_url', avatarModelUrl);
+    } catch {
+      // ignore storage errors
+    }
+  }, [avatarModelUrl]);
 
   useEffect(() => {
     try {
@@ -241,6 +259,9 @@ export default function App() {
         if (!data || cancelled) return;
         setCompanionName(data.companion_name);
         setSceneOverride(data.scene_override);
+        if (data.avatar_model_url) {
+          setAvatarModelUrl(data.avatar_model_url);
+        }
       })
       .catch(() => {
         // Keep local defaults if settings endpoint is unreachable at startup.
@@ -756,7 +777,7 @@ export default function App() {
           </span>
         </div>
         <div className="relative z-[1] h-full w-full">
-          <AvatarCanvas ref={avatarRef} />
+          <AvatarCanvas ref={avatarRef} modelUrl={avatarModelUrl} />
         </div>
         {/* Subtle directional rim tint so Hiyori picks up the scene's light temperature */}
         <div
@@ -847,6 +868,8 @@ export default function App() {
         proactiveIdleMinutes={proactiveIdleMinutes}
         sceneOverride={sceneOverride}
         onSceneOverrideChange={setSceneOverride}
+        avatarModelUrl={avatarModelUrl}
+        onAvatarModelUrlChange={setAvatarModelUrl}
         onCompanionNameChange={setCompanionName}
       />
     </main>

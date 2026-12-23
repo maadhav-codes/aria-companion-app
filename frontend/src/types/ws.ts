@@ -108,13 +108,21 @@ export interface KokoroVoiceOption {
   accent: string;
 }
 
+export interface AvatarModelOption {
+  id: string;
+  label: string;
+  url: string;
+}
+
 export interface AppSettingsResponse {
   companion_name: string;
   user_name: string;
   personality_traits: string;
   tts_voice: string;
   scene_override: 'auto' | 'morning' | 'afternoon' | 'evening' | 'night';
+  avatar_model_url: string;
   available_voices: KokoroVoiceOption[];
+  available_models: AvatarModelOption[];
 }
 
 export interface AppSettingsUpdatePayload {
@@ -123,4 +131,5 @@ export interface AppSettingsUpdatePayload {
   personality_traits: string;
   tts_voice: string;
   scene_override: 'auto' | 'morning' | 'afternoon' | 'evening' | 'night';
+  avatar_model_url?: string;
 }

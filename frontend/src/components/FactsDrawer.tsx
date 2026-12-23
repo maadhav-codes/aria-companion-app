@@ -3,6 +3,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { SCENE_LABEL, SCENE_LIST, type SceneOverride } from '../lib/timeOfDay';
 import type {
   AppSettingsResponse,
+  AvatarModelOption,
   Fact,
   FactsResponse,
   KokoroVoiceOption,
@@ -53,6 +54,8 @@ interface FactsDrawerProps {
   proactiveIdleMinutes: number;
   sceneOverride: SceneOverride;
   onSceneOverrideChange: (scene: SceneOverride) => void;
+  avatarModelUrl: string;
+  onAvatarModelUrlChange: (url: string) => void;
   onCompanionNameChange: (name: string) => void;
 }
 
@@ -105,17 +108,22 @@ export function FactsDrawer({
   proactiveIdleMinutes,
   sceneOverride,
   onSceneOverrideChange,
+  avatarModelUrl,
+  onAvatarModelUrlChange,
   onCompanionNameChange,
 }: FactsDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [activeTab, setActiveTab] = useState<DrawerTab>('persona');
   const [confirmAction, setConfirmAction] = useState<'history' | 'facts' | null>(null);
   const [sceneStatus, setSceneStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [modelStatus, setModelStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [availableModels, setAvailableModels] = useState<AvatarModelOption[]>([]);
   const savedSettingsRef = useRef({
     companion_name: 'Aria',
     user_name: 'Friend',
     personality_traits: 'warm, witty, attentive, playful, grounded',
     tts_voice: 'af_heart',
+    avatar_model_url: avatarModelUrl,
   });
   const [facts, setFacts] = useState<Fact[]>([]);
   const [summaries, setSummaries] = useState<SessionSummary[]>([]);
@@ -154,15 +162,22 @@ export function FactsDrawer({
         user_name: data.user_name,
         personality_traits: data.personality_traits,
         tts_voice: data.tts_voice,
+        avatar_model_url: data.avatar_model_url,
       };
       if (data.available_voices.length > 0) {
         setAvailableVoices(data.available_voices);
+      }
+      if (Array.isArray(data.available_models) && data.available_models.length > 0) {
+        setAvailableModels(data.available_models);
+      }
+      if (data.avatar_model_url) {
+        onAvatarModelUrlChange(data.avatar_model_url);
       }
       onCompanionNameChange(data.companion_name);
     } catch {
       // Keep local defaults if settings endpoint is temporarily unreachable.
     }
-  }, [onCompanionNameChange]);
+  }, [onAvatarModelUrlChange, onCompanionNameChange]);
 
   const loadFacts = useCallback(async () => {
     setError(null);
@@ -193,6 +208,7 @@ export function FactsDrawer({
       }
       setConfirmAction(null);
       setSceneStatus('idle');
+      setModelStatus('idle');
       void loadSettings();
       void loadFacts();
     } else if (dialog.open) {
@@ -216,6 +232,7 @@ export function FactsDrawer({
           personality_traits: personalityTraits.trim(),
           tts_voice: ttsVoice,
           scene_override: sceneOverride,
+          avatar_model_url: avatarModelUrl,
         }),
       });
       if (!res.ok) {
@@ -232,9 +249,13 @@ export function FactsDrawer({
         user_name: data.user_name,
         personality_traits: data.personality_traits,
         tts_voice: data.tts_voice,
+        avatar_model_url: data.avatar_model_url,
       };
       onCompanionNameChange(data.companion_name);
       onSceneOverrideChange(data.scene_override);
+      if (data.avatar_model_url) {
+        onAvatarModelUrlChange(data.avatar_model_url);
+      }
       setSettingsNotice('Saved — takes effect on next reply.');
     } catch {
       setSettingsError('Could not save settings.');
@@ -262,6 +283,33 @@ export function FactsDrawer({
       setSceneStatus('saved');
     } catch {
       setSceneStatus('error');
+    }
+  };
+
+  const handleSelectModel = async (url: string) => {
+    onAvatarModelUrlChange(url);
+    savedSettingsRef.current = {
+      ...savedSettingsRef.current,
+      avatar_model_url: url,
+    };
+    setModelStatus('saving');
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...savedSettingsRef.current,
+          scene_override: sceneOverride,
+          avatar_model_url: url,
+        }),
+      });
+      if (!res.ok) {
+        setModelStatus('error');
+        return;
+      }
+      setModelStatus('saved');
+    } catch {
+      setModelStatus('error');
     }
   };
 
@@ -684,6 +732,54 @@ export function FactsDrawer({
               {sceneStatus === 'error'
                 ? 'Applied locally — could not sync to server.'
                 : 'Scene changes take effect and save immediately.'}
+            </p>
+          </div>
+
+          <div className="space-y-1.5 border-t border-white/10 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="avatar-model-select"
+                className="text-xs font-semibold uppercase tracking-wider text-zinc-400"
+              >
+                Avatar model
+              </label>
+              <span
+                className={`text-xs ${
+                  modelStatus === 'saved'
+                    ? 'text-emerald-400'
+                    : modelStatus === 'error'
+                      ? 'text-amber-400'
+                      : 'text-zinc-400'
+                }`}
+              >
+                {modelStatus === 'saving'
+                  ? 'Saving…'
+                  : modelStatus === 'saved'
+                    ? 'Saved'
+                    : modelStatus === 'error'
+                      ? 'Local only'
+                      : 'Applies immediately'}
+              </span>
+            </div>
+            <select
+              id="avatar-model-select"
+              value={avatarModelUrl}
+              onChange={(e) => void handleSelectModel(e.target.value)}
+              className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-2 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
+            >
+              {(availableModels.length > 0
+                ? availableModels
+                : [{ id: 'current', label: avatarModelUrl.split('/').slice(-2, -1)[0] || 'Default', url: avatarModelUrl }]
+              ).map((m) => (
+                <option key={m.url} value={m.url} className="bg-zinc-900 text-zinc-100">
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-zinc-400">
+              {modelStatus === 'error'
+                ? 'Applied locally — could not sync to server.'
+                : 'Switch between installed Live2D models to test them.'}
             </p>
           </div>
 
