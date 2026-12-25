@@ -10,7 +10,7 @@ export interface AvatarHandle {
   setState: (state: AvatarState) => void;
   setEmotion: (tag: string) => void;
   setMood: (mood: IdleMood) => void;
-  setSleepy: (sleepy: boolean) => void;
+  setSleepy: (sleepy: boolean, immediate?: boolean) => void;
   notifyUserActivity: () => void;
   notifyAudioQueueEmpty: () => void;
   cancelNeutralReset: () => void;
@@ -47,7 +47,7 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
       setState: (next) => controllerRef.current?.setState(next),
       setEmotion: (tag) => controllerRef.current?.setEmotion(tag),
       setMood: (mood) => controllerRef.current?.setMood(mood),
-      setSleepy: (sleepy) => controllerRef.current?.setSleepy(sleepy),
+      setSleepy: (sleepy, immediate) => controllerRef.current?.setSleepy(sleepy, immediate),
       notifyUserActivity: () => controllerRef.current?.notifyUserActivity(),
       notifyAudioQueueEmpty: () => controllerRef.current?.notifyAudioQueueEmpty(),
       cancelNeutralReset: () => controllerRef.current?.cancelNeutralReset(),

@@ -17,8 +17,12 @@ export interface CoreModelLike {
   getParameterDefaultValue(index: number): number;
   setParameterValueById(id: string, value: number, weight?: number): void;
   addParameterValueById(id: string, value: number, weight?: number): void;
+  setPartOpacityById?(id: string, opacity: number): void;
   _model?: {
     parameters?: {
+      ids?: string[];
+    };
+    parts?: {
       ids?: string[];
     };
   };

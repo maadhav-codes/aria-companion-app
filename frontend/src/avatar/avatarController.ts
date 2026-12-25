@@ -69,6 +69,8 @@ export class AvatarController {
   private app: PIXI.Application | null = null;
   private model: Live2DModel | null = null;
   private bounds: Map<string, ParameterBounds> = new Map();
+  private partIds: Set<string> = new Set();
+  private motionGroups: Map<string, number> = new Map();
   private destroyed = false;
 
   private state: AvatarState = 'idle';
@@ -91,6 +93,7 @@ export class AvatarController {
   private lastTapMs = -Infinity;
   private tapReactionTimer: ReturnType<typeof setTimeout> | null = null;
 
+  private speakingBlend = 0;
   private thinkingBlend = 0;
   private listeningBlend = 0;
   private smoothedMouth = 0;
@@ -193,14 +196,35 @@ export class AvatarController {
       }
 
       this.bounds = dumpModelParameters(internal.coreModel);
+      this.partIds = new Set(internal.coreModel._model?.parts?.ids ?? []);
+      const defs = (
+        internal as unknown as {
+          motionManager?: { definitions?: Record<string, unknown[]> };
+        }
+      ).motionManager?.definitions;
+      this.motionGroups = new Map();
+      if (defs) {
+        for (const [group, items] of Object.entries(defs)) {
+          if (Array.isArray(items) && items.length > 0) {
+            this.motionGroups.set(group, items.length);
+          }
+        }
+      }
       console.info(
-        `[Avatar] Loaded ${this.modelUrl} (${this.bounds.size} parameters)`,
+        `[Avatar] Loaded ${this.modelUrl} (${this.bounds.size} parameters, ${this.partIds.size} parts, ${this.motionGroups.size} motion groups)`,
         Array.from(this.bounds.values())
       );
 
-      // Apply procedural overrides AFTER motion/blink/physics and BEFORE coreModel.update().
+      // Apply physics-driving inputs (head/body angles, breath, gaze, mouth, brows, debug pulses)
+      // AFTER motion and BEFORE saveParameters() + physics.evaluate(), so EVERY model's
+      // physics3.json (especially Yachiyo's 99-group solver) actually reacts to them!
+      internal.on('afterMotionUpdate', () => {
+        this.applyPhysicsInputs(internal.coreModel);
+      });
+
+      // Apply final eyelid/emotion/mouth overrides AFTER blink/physics and BEFORE coreModel.update().
       internal.on('beforeModelUpdate', () => {
-        this.applyOverrides(internal.coreModel);
+        this.applyFinalOverrides(internal.coreModel);
       });
 
       this.layoutModel();
@@ -215,6 +239,9 @@ export class AvatarController {
       // Single Pixi ticker loop drives update + overrides + render.
       this.app.ticker.add(this.tick);
       this.app.ticker.start();
+      if (!this.reducedMotion) {
+        this.playMotionIfAvailable('Greeting');
+      }
       this.scheduleIdleTimers();
       this.onReady?.(this.bounds.size);
     } catch (err) {
@@ -257,10 +284,22 @@ export class AvatarController {
     this.mood = mood;
   }
 
-  public setSleepy(sleepyHour: boolean): void {
+  public setSleepy(sleepyHour: boolean, immediate = false): void {
     this.sleepyHour = sleepyHour;
-    if (!sleepyHour && this.isSleepyMode) {
-      this.exitSleepyMode();
+    if (!sleepyHour) {
+      if (this.isSleepyMode) {
+        this.exitSleepyMode();
+      }
+      return;
+    }
+    if (immediate) {
+      this.state = 'idle';
+      this.activeEmotion = 'neutral';
+      this.targetEmotion = 'neutral';
+      this.isSleepyMode = true;
+      this.yawnActive = true;
+      this.yawnProgress = 0;
+      this.onStateChange?.('idle');
     }
   }
 
@@ -316,10 +355,21 @@ export class AvatarController {
     }
   }
 
+  private playMotionIfAvailable(group: string, index?: number): boolean {
+    if (!this.model || this.reducedMotion) return false;
+    const count = this.motionGroups.get(group);
+    if (!count || count <= 0) return false;
+    const chosen = index !== undefined ? index % count : Math.floor(Math.random() * count);
+    void this.model.motion(group, chosen);
+    return true;
+  }
+
   private runIdleMotionTick(): void {
     if (this.destroyed || this.reducedMotion || this.state !== 'idle' || !this.model) return;
-    const choice = pickWeightedMotion(this.mood, this.isSleepyMode);
-    void this.model.motion(choice.group, choice.index);
+    if (!this.playMotionIfAvailable('Idle')) {
+      const choice = pickWeightedMotion(this.mood, this.isSleepyMode);
+      this.playMotionIfAvailable(choice.group, choice.index);
+    }
     this.scheduleIdleTimers();
   }
 
@@ -353,6 +403,7 @@ export class AvatarController {
       }
       this.yawnActive = true;
       this.yawnProgress = 0;
+      this.playMotionIfAvailable('Sleepy');
     }, nextYawnDelayMs());
   }
 
@@ -417,7 +468,13 @@ export class AvatarController {
     this.notifyUserActivity();
     const reaction = pickTapReaction(area, this.mood);
     if (!this.reducedMotion) {
-      void this.model.motion(reaction.motionGroup, reaction.motionIndex);
+      if (area === 'head') {
+        if (!this.playMotionIfAvailable('TapHead')) {
+          this.playMotionIfAvailable('TapBody');
+        }
+      } else if (!this.playMotionIfAvailable('TapBody')) {
+        this.playMotionIfAvailable(reaction.motionGroup, reaction.motionIndex);
+      }
     }
     this.setEmotion(reaction.emotion);
     this.clearTapReaction();
@@ -452,7 +509,9 @@ export class AvatarController {
       this.lastActivityMs = performance.now();
     }
     this.state = next;
-    if (next === 'idle') {
+    if (next === 'thinking') {
+      this.playMotionIfAvailable('Thinking');
+    } else if (next === 'idle') {
       this.scheduleIdleTimers();
     }
     this.onStateChange?.(next);
@@ -482,6 +541,11 @@ export class AvatarController {
     this.activeEmotion = normalized;
     this.targetEmotion = normalized;
     this.lastEmotionChangeMs = now;
+    if (normalized === 'surprised') {
+      this.playMotionIfAvailable('Surprised');
+    } else if (normalized === 'happy') {
+      this.playMotionIfAvailable('Nod');
+    }
   }
 
   public notifyAudioQueueEmpty(): void {
@@ -581,9 +645,11 @@ export class AvatarController {
     // Smooth state/emotion blends
     const thinkingTarget = this.state === 'thinking' ? 1 : 0;
     const listeningTarget = this.state === 'listening' ? 1 : 0;
+    const speakingTarget = this.state === 'speaking' ? 1 : 0;
     const thinkingStep = dtMs / AVATAR_TIMING.thinkingEaseMs;
     this.thinkingBlend += (thinkingTarget - this.thinkingBlend) * Math.min(1, thinkingStep);
     this.listeningBlend += (listeningTarget - this.listeningBlend) * Math.min(1, thinkingStep);
+    this.speakingBlend += (speakingTarget - this.speakingBlend) * Math.min(1, thinkingStep);
 
     const emotionTarget = this.activeEmotion === 'neutral' ? 0 : 1;
     this.emotionBlend += (emotionTarget - this.emotionBlend) * Math.min(1, dt * 6);
@@ -659,39 +725,94 @@ export class AvatarController {
     }
   };
 
-  private applyOverrides(coreModel: CoreModelLike): void {
-    // 1. Subtle breathing sine wave (small amplitude so it never reads as panting).
-    if (!this.reducedMotion && this.bounds.has('ParamBreath')) {
-      setParamClamped(
-        coreModel,
-        this.bounds,
-        'ParamBreath',
-        0.5 + 0.25 * Math.sin(this.breathPhase)
-      );
+  /**
+   * Runs in `afterMotionUpdate` (BEFORE `saveParameters()` and `physics.evaluate()`).
+   * Writes input parameters that feed `.physics3.json` chains on all 4 models.
+   */
+  private applyPhysicsInputs(coreModel: CoreModelLike): void {
+    // 1. Subtle breathing + gentle idle breeze/body sway (drives hair & cloth physics).
+    if (!this.reducedMotion) {
+      if (this.bounds.has('ParamBreath')) {
+        setParamClamped(
+          coreModel,
+          this.bounds,
+          'ParamBreath',
+          0.5 + 0.25 * Math.sin(this.breathPhase)
+        );
+      }
+      const breezeScale = this.isSleepyMode ? 0.35 : 1;
+      const swayX = Math.sin(this.breathPhase * 0.43) * 1.8 * breezeScale;
+      const swayZ = Math.sin(this.breathPhase * 0.31 + 0.8) * 1.4 * breezeScale;
+      setParamClamped(coreModel, this.bounds, 'ParamBodyAngleX', swayX, 0.45);
+      setParamClamped(coreModel, this.bounds, 'ParamBodyAngleZ', swayZ, 0.45);
+      if (this.state === 'idle' && this.thinkingBlend < 0.05 && this.listeningBlend < 0.05) {
+        setParamClamped(coreModel, this.bounds, 'ParamAngleZ', swayZ * 1.6, 0.35);
+      }
     }
 
     // 2. Heavily damped cursor gaze (only when idle/listening & motion allowed).
     if (Math.abs(this.gazeX) > 0.001 || Math.abs(this.gazeY) > 0.001) {
       setParamClamped(coreModel, this.bounds, 'ParamEyeBallX', this.gazeX * 0.75);
       setParamClamped(coreModel, this.bounds, 'ParamEyeBallY', this.gazeY * 0.6);
-      setParamClamped(coreModel, this.bounds, 'ParamAngleX', this.gazeX * 8, 0.45);
-      setParamClamped(coreModel, this.bounds, 'ParamAngleY', this.gazeY * 5, 0.45);
+      setParamClamped(coreModel, this.bounds, 'ParamAngleX', this.gazeX * 10, 0.55);
+      setParamClamped(coreModel, this.bounds, 'ParamAngleY', this.gazeY * 6, 0.55);
     }
 
-    // 3. <150ms thinking tilt (gentle head tilt, clamped to safe range)
+    // 3. Thinking pose (distinct pensive tilt & upward gaze)
     if (this.thinkingBlend > 0.01) {
-      setParamClamped(coreModel, this.bounds, 'ParamAngleZ', -8 * this.thinkingBlend, 0.75);
-      setParamClamped(coreModel, this.bounds, 'ParamAngleX', 5 * this.thinkingBlend, 0.5);
-      setParamClamped(coreModel, this.bounds, 'ParamEyeBallY', 0.25 * this.thinkingBlend, 0.6);
+      setParamClamped(coreModel, this.bounds, 'ParamAngleZ', -12 * this.thinkingBlend, 0.9);
+      setParamClamped(coreModel, this.bounds, 'ParamAngleX', 8 * this.thinkingBlend, 0.75);
+      setParamClamped(coreModel, this.bounds, 'ParamAngleY', -3 * this.thinkingBlend, 0.6);
+      setParamClamped(coreModel, this.bounds, 'ParamBodyAngleZ', -3 * this.thinkingBlend, 0.5);
+      setParamClamped(coreModel, this.bounds, 'ParamEyeBallX', 0.35 * this.thinkingBlend, 0.75);
+      setParamClamped(coreModel, this.bounds, 'ParamEyeBallY', 0.35 * this.thinkingBlend, 0.75);
+      setParamClamped(coreModel, this.bounds, 'ParamBrowLForm', -0.25 * this.thinkingBlend, 0.6);
     }
 
-    // 4. Listening slight forward/attention tilt
+    // 4. Listening pose (attentive tilt + slight lean forward)
     if (this.listeningBlend > 0.01) {
-      setParamClamped(coreModel, this.bounds, 'ParamAngleZ', 4 * this.listeningBlend, 0.5);
-      setParamClamped(coreModel, this.bounds, 'ParamAngleY', 2 * this.listeningBlend, 0.4);
+      setParamClamped(coreModel, this.bounds, 'ParamAngleZ', 7 * this.listeningBlend, 0.75);
+      setParamClamped(coreModel, this.bounds, 'ParamAngleY', 5 * this.listeningBlend, 0.65);
+      setParamClamped(coreModel, this.bounds, 'ParamBodyAngleY', 2.5 * this.listeningBlend, 0.55);
+      setParamClamped(coreModel, this.bounds, 'ParamBrowLY', 0.2 * this.listeningBlend, 0.5);
+      setParamClamped(coreModel, this.bounds, 'ParamBrowRY', 0.2 * this.listeningBlend, 0.5);
     }
 
-    // 5. Emotion preset (expression owns Eye Open when ownsEyes=true; blink owns it otherwise)
+    // 5. Speaking pose (engaged posture + subtle rhythmic head nod even during preview)
+    if (this.speakingBlend > 0.01 && !this.reducedMotion) {
+      const speakWave = Math.sin(this.breathPhase * 2.6);
+      const nod = (this.smoothedMouth > 0.05 ? this.smoothedMouth * 5 : 2.8 * Math.abs(speakWave)) * this.speakingBlend;
+      setParamClamped(coreModel, this.bounds, 'ParamAngleY', nod, 0.55);
+      setParamClamped(coreModel, this.bounds, 'ParamAngleX', speakWave * 3.5 * this.speakingBlend, 0.45);
+    }
+
+    // 6. Sleepy head droop when idle & sleepy mode active
+    if (this.isSleepyMode && this.state === 'idle' && this.emotionBlend < 0.05) {
+      if (this.yawnActive) {
+        const yawn = Math.sin(this.yawnProgress * Math.PI);
+        setParamClamped(coreModel, this.bounds, 'ParamAngleY', 5 * yawn - 6, 0.75);
+        setParamClamped(coreModel, this.bounds, 'ParamBodyAngleY', -3 * (1 - yawn), 0.5);
+      } else {
+        setParamClamped(coreModel, this.bounds, 'ParamAngleY', -9, 0.75);
+        setParamClamped(coreModel, this.bounds, 'ParamAngleZ', -4, 0.55);
+        setParamClamped(coreModel, this.bounds, 'ParamBodyAngleY', -3, 0.55);
+      }
+    }
+
+    // 7. Calibrated RMS mouth flap (feeds physics mouth bounce on all 4 models)
+    if (this.smoothedMouth > 0.001 || this.state === 'speaking') {
+      if (!setParamClamped(coreModel, this.bounds, 'ParamMouthOpenY', this.smoothedMouth)) {
+        setParamClamped(coreModel, this.bounds, 'ParamA', this.smoothedMouth);
+      }
+    }
+  }
+
+  /**
+   * Runs in `beforeModelUpdate` (AFTER eyeBlink & physics, BEFORE coreModel.update()).
+   * Keeps emotion presets, sleepy eyelids/yawn, listening eyes, and active lip-sync crisp.
+   */
+  private applyFinalOverrides(coreModel: CoreModelLike): void {
+    // Emotion preset (expression owns Eye Open when active; blink owns it otherwise)
     if (this.emotionBlend > 0.01 && this.activeEmotion !== 'neutral') {
       const preset = EMOTION_PRESETS[this.activeEmotion];
       for (const [paramId, targetVal] of Object.entries(preset.values)) {
@@ -699,22 +820,25 @@ export class AvatarController {
         setParamClamped(coreModel, this.bounds, paramId, targetVal, this.emotionBlend);
       }
     } else if (this.isSleepyMode && this.state === 'idle' && this.emotionBlend < 0.05) {
-      // Late night + long idle: droopy eyelids, gentle head droop, and occasional soft yawn.
+      // Late night / debug sleepy: droopy eyelids and soft yawn.
       if (this.yawnActive) {
         const yawn = Math.sin(this.yawnProgress * Math.PI);
-        setParamClamped(coreModel, this.bounds, 'ParamEyeLOpen', 0.12, Math.max(0.5, yawn));
-        setParamClamped(coreModel, this.bounds, 'ParamEyeROpen', 0.12, Math.max(0.5, yawn));
-        setParamClamped(coreModel, this.bounds, 'ParamMouthOpenY', 0.65 * yawn, 0.85);
-        setParamClamped(coreModel, this.bounds, 'ParamAngleY', 4 * yawn - 3, 0.5);
+        setParamClamped(coreModel, this.bounds, 'ParamEyeLOpen', 0.12, Math.max(0.65, yawn));
+        setParamClamped(coreModel, this.bounds, 'ParamEyeROpen', 0.12, Math.max(0.65, yawn));
+        if (!setParamClamped(coreModel, this.bounds, 'ParamMouthOpenY', 0.72 * yawn, 0.9)) {
+          setParamClamped(coreModel, this.bounds, 'ParamA', 0.72 * yawn, 0.9);
+        }
       } else {
-        setParamClamped(coreModel, this.bounds, 'ParamEyeLOpen', 0.62, 0.7);
-        setParamClamped(coreModel, this.bounds, 'ParamEyeROpen', 0.62, 0.7);
-        setParamClamped(coreModel, this.bounds, 'ParamAngleY', -5, 0.45);
+        setParamClamped(coreModel, this.bounds, 'ParamEyeLOpen', 0.48, 0.85);
+        setParamClamped(coreModel, this.bounds, 'ParamEyeROpen', 0.48, 0.85);
       }
+    } else if (this.listeningBlend > 0.05) {
+      // Attentive wide-ish eyes while listening
+      setParamClamped(coreModel, this.bounds, 'ParamEyeLOpen', 1.12, 0.55 * this.listeningBlend);
+      setParamClamped(coreModel, this.bounds, 'ParamEyeROpen', 1.12, 0.55 * this.listeningBlend);
     }
 
-    // 6. Calibrated RMS mouth flap (only overrides when open or decaying).
-    // Falls back to `ParamA` for vowel blend-shape models like Mao.
+    // Active speaking lip-sync
     if (this.smoothedMouth > 0.001 || this.state === 'speaking') {
       if (!setParamClamped(coreModel, this.bounds, 'ParamMouthOpenY', this.smoothedMouth)) {
         setParamClamped(coreModel, this.bounds, 'ParamA', this.smoothedMouth);
