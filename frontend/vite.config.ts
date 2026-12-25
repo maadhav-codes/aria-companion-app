@@ -20,6 +20,18 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom'],
+          pixi: ['pixi.js'],
+          live2d: ['pixi-live2d-display/cubism4'],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,
