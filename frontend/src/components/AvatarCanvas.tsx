@@ -4,7 +4,7 @@ import type { IdleMood } from '../avatar/idleLife';
 import type { AvatarState } from '../avatar/parameterMap';
 import type { TapReaction } from '../avatar/tapReactions';
 
-const DEFAULT_MODEL_URL = '/live2d/Hiyori/hiyori_free_t08.model3.json';
+const DEFAULT_MODEL_URL = '/live2d/Nahida/Nahida.model3.json';
 
 export interface AvatarHandle {
   setState: (state: AvatarState) => void;

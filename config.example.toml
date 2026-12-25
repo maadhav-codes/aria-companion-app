@@ -91,7 +91,7 @@ noise_suppression = true
 auto_gain_control = false
 
 [avatar]
-model_url = "/live2d/Hiyori/hiyori_free_t08.model3.json"
+model_url = "/live2d/Nahida/Nahida.model3.json"
 max_dpr = 1.5
 delta_clamp_ms = 50
 thinking_feedback_ms = 120

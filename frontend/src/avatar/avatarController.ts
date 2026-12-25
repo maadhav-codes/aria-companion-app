@@ -238,15 +238,19 @@ export class AvatarController {
     if (!this.app || !this.model) return;
     const width = this.app.renderer.width / this.app.renderer.resolution;
     const height = this.app.renderer.height / this.app.renderer.resolution;
-    // Frame Hiyori comfortably from waist/upper-torso up inside the split pane.
+    // Frame comfortably from waist/upper-torso up inside the split pane.
     const modelW = this.model.internalModel.width || 1000;
     const modelH = this.model.internalModel.height || 1000;
-    const scaleByH = (height * 1.18) / modelH;
+    const isTallModel = modelH / modelW > 1.8;
+    const heightFactor = isTallModel ? 1.48 : 1.18;
+    const anchorY = isTallModel ? 0.22 : 0.25;
+    const posY = isTallModel ? 0.3 : 0.34;
+    const scaleByH = (height * heightFactor) / modelH;
     const scaleByW = (width * 0.95) / modelW;
     const scale = Math.min(scaleByH, scaleByW);
     this.model.scale.set(scale);
-    this.model.anchor.set(0.5, 0.25);
-    this.model.position.set(width * 0.5, height * 0.34);
+    this.model.anchor.set(0.5, anchorY);
+    this.model.position.set(width * 0.5, height * posY);
   }
 
   public setMood(mood: IdleMood): void {
@@ -709,9 +713,12 @@ export class AvatarController {
       }
     }
 
-    // 6. Calibrated RMS mouth flap (only overrides when open or decaying)
+    // 6. Calibrated RMS mouth flap (only overrides when open or decaying).
+    // Falls back to `ParamA` for vowel blend-shape models like Mao.
     if (this.smoothedMouth > 0.001 || this.state === 'speaking') {
-      setParamClamped(coreModel, this.bounds, 'ParamMouthOpenY', this.smoothedMouth);
+      if (!setParamClamped(coreModel, this.bounds, 'ParamMouthOpenY', this.smoothedMouth)) {
+        setParamClamped(coreModel, this.bounds, 'ParamA', this.smoothedMouth);
+      }
     }
   }
 

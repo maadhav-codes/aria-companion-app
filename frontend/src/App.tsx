@@ -68,9 +68,9 @@ export default function App() {
       const saved = window.localStorage.getItem('aria_avatar_model_url');
       return saved && saved.startsWith('/live2d/')
         ? saved
-        : '/live2d/Hiyori/hiyori_free_t08.model3.json';
+        : '/live2d/Nahida/Nahida.model3.json';
     } catch {
-      return '/live2d/Hiyori/hiyori_free_t08.model3.json';
+      return '/live2d/Nahida/Nahida.model3.json';
     }
   });
   const [proactiveEnabled, setProactiveEnabled] = useState<boolean>(() => {
