@@ -131,7 +131,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         assert_arm64()
-        Path(cfg.paths.data_dir).mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(Path(cfg.paths.data_dir).mkdir, parents=True, exist_ok=True)
         db.connect()
         saved_settings = db.get_settings_overrides()
         if saved_settings:
@@ -154,9 +154,7 @@ def create_app(
             logger.error("Prompt startup budget FAILED: %s", exc)
 
         # Warn if pre-generated backchannel clips don't match configured TTS voice.
-        bc_manifest = (
-            Path(cfg.paths.frontend_dist_dir) / "audio" / "backchannel" / "manifest.json"
-        )
+        bc_manifest = Path(cfg.paths.frontend_dist_dir) / "audio" / "backchannel" / "manifest.json"
         if bc_manifest.is_file():
             try:
                 bc_voice = json.loads(bc_manifest.read_text(encoding="utf-8")).get("voice")
@@ -215,18 +213,15 @@ def create_app(
 
     dist_dir = Path(cfg.paths.frontend_dist_dir)
     if dist_dir.exists():
+        resolved_dist_dir = dist_dir.resolve()
         index_file = dist_dir / "index.html"
 
         @app.get("/{full_path:path}")
         async def spa_fallback(full_path: str) -> Any:
             if full_path.startswith(("api/", "vad/")) or full_path in ("api", "vad", "ws"):
                 return error_response(404, "not_found", f"Path '/{full_path}' not found.")
-            candidate = (dist_dir / full_path).resolve()
-            if (
-                full_path
-                and candidate.is_file()
-                and dist_dir.resolve() in candidate.parents
-            ):
+            candidate = (resolved_dist_dir / full_path).resolve()
+            if full_path and candidate.is_file() and resolved_dist_dir in candidate.parents:
                 return FileResponse(candidate)
             if index_file.is_file():
                 return FileResponse(index_file)

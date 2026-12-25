@@ -432,10 +432,7 @@ class PromptBuilder:
             max_tokens=self.max_facts_tokens,
             last_summary=last_summary,
         )
-        if facts_result.block:
-            full_prompt = f"{base_prompt}\n{facts_result.block}"
-        else:
-            full_prompt = base_prompt
+        full_prompt = f"{base_prompt}\n{facts_result.block}" if facts_result.block else base_prompt
         return full_prompt, base_tokens, facts_result
 
     def validate_startup_budget(self, mode: InteractionMode = "text2text") -> int:

@@ -37,7 +37,8 @@ async def test_stt_worker_off_loop_and_stale_guard() -> None:
         pcm = (np.ones(1600, dtype="<i2") * 1000).tobytes()
         text = await worker.transcribe(pcm, turn_id=1, is_active=lambda tid: tid == 1)
         assert text == "Hello Aria"
-        assert worker_thread_ids and worker_thread_ids[0] != main_thread_id
+        assert worker_thread_ids
+        assert worker_thread_ids[0] != main_thread_id
 
         # Stale turn discarded before running
         before = len(worker_thread_ids)
@@ -108,7 +109,8 @@ async def test_tts_worker_off_loop_pcm_conversion_and_stale_guard() -> None:
         pcm_bytes, sr = result
         assert sr == 24000
         assert len(pcm_bytes) == 5 * 2
-        assert seen_threads and seen_threads[0] != main_thread_id
+        assert seen_threads
+        assert seen_threads[0] != main_thread_id
 
         # Stale turn discarded
         assert await worker.synthesize("Old", turn_id=2, is_active=lambda tid: tid == 3) is None

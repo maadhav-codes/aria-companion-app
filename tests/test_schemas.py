@@ -126,7 +126,7 @@ def test_binary_frame_round_trip() -> None:
 
 
 def test_binary_frame_rejects_short_or_bad_magic() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="too short"):
         decode_audio_frame(b"\xa2\x00\x00")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Unknown audio frame magic byte"):
         decode_audio_frame(b"\x99" + b"\x00" * 12)

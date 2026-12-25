@@ -28,9 +28,9 @@ _EMOJI_RE = re.compile(
     "\U0001f1e0-\U0001f1ff"  # flags
     "\U0001f900-\U0001f9ff"  # supplemental symbols
     "\U0001fa70-\U0001faff"  # extended pictographs
-    "\u2600-\u26ff"          # misc symbols
-    "\u2700-\u27bf"          # dingbats
-    "\ufe0f"                 # variation selector
+    "\u2600-\u26ff"  # misc symbols
+    "\u2700-\u27bf"  # dingbats
+    "\ufe0f"  # variation selector
     "]+",
     flags=re.UNICODE,
 )
@@ -49,12 +49,11 @@ def normalize_for_tts(text: str) -> str:
     out = _EMPHASIS_RE.sub("", out)
     out = _EMOJI_RE.sub("", out)
     # Normalize dashes, quotes, ellipsis to speakable punctuation
-    out = out.replace("—", ", ").replace("–", ", ")
+    out = out.replace("—", ", ").replace("–", ", ")  # noqa: RUF001
     out = out.replace("“", '"').replace("”", '"')
-    out = out.replace("‘", "'").replace("’", "'")
+    out = out.replace("‘", "'").replace("’", "'")  # noqa: RUF001
     out = out.replace("…", "...")
-    out = _WHITESPACE_RE.sub(" ", out).strip()
-    return out
+    return _WHITESPACE_RE.sub(" ", out).strip()
 
 
 class EmotionTagParser:

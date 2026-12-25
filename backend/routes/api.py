@@ -13,7 +13,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.config import AppConfig
 from backend.db import Database, now_ms
-from backend.prompt_builder import PromptBudgetError, PromptBuilder, current_day_key, estimate_tokens
+from backend.prompt_builder import (
+    PromptBudgetError,
+    PromptBuilder,
+    current_day_key,
+    estimate_tokens,
+)
 from backend.schemas import ComponentStatus
 
 router = APIRouter(prefix="/api")
@@ -91,7 +96,9 @@ def _serialize_settings(cfg: AppConfig, overrides: dict[str, Any]) -> dict[str, 
     scene_override = raw_scene if raw_scene in VALID_SCENE_OVERRIDES else "auto"
     voices = list(KOKORO_VOICES)
     if cfg.tts.voice not in KOKORO_VOICE_IDS:
-        voices.insert(0, {"id": cfg.tts.voice, "label": f"{cfg.tts.voice} (custom)", "accent": "custom"})
+        voices.insert(
+            0, {"id": cfg.tts.voice, "label": f"{cfg.tts.voice} (custom)", "accent": "custom"}
+        )
     return {
         "companion_name": cfg.persona.companion_name,
         "user_name": cfg.persona.user_name,

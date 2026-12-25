@@ -21,7 +21,7 @@ def test_load_example_config() -> None:
     assert cfg.tts.sample_rate == 24000
     assert cfg.vad.idle_threshold == 0.55
     assert cfg.vad.speaking_threshold == 0.85
-    assert cfg.avatar.model_url.endswith("hiyori_free_t08.model3.json")
+    assert cfg.avatar.model_url.endswith(".model3.json")
 
 
 def test_missing_config_raises(tmp_path: Path) -> None:

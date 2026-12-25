@@ -83,8 +83,7 @@ def _make_test_app(
     )
     tts = TtsWorker(
         cfg.tts,
-        synth_fn=synth_fn
-        or (lambda _t, _c: (np.zeros(240, dtype=np.float32), 24000)),
+        synth_fn=synth_fn or (lambda _t, _c: (np.zeros(240, dtype=np.float32), 24000)),
         phonemizer_check_fn=lambda: tmp_path,
     )
     return create_app(
@@ -188,7 +187,8 @@ def test_cancel_mid_stream_aborts_ollama_and_saves_partial(tmp_path: Path) -> No
         assert msgs[-1]["type"] == "done"
         assert msgs[-1]["turnId"] == 1
         assert msgs[-1]["status"] == "cancelled"
-        assert streams and streams[0].closed is True
+        assert streams
+        assert streams[0].closed is True
 
         saved = app.state.db.get_all_messages()
         assert len(saved) == 2
@@ -250,9 +250,7 @@ def test_audio_ack_flow_control_caps_unacked_to_3(tmp_path: Path) -> None:
             if "bytes" in frame and frame["bytes"] is not None:
                 _m, _t, seq, _sr, _pcm = decode_audio_frame(frame["bytes"])
                 audio_seqs.append(seq)
-                ws.send_json(
-                    {"type": "audio_ack", "sessionId": "sess-fc", "turnId": 1, "seq": seq}
-                )
+                ws.send_json({"type": "audio_ack", "sessionId": "sess-fc", "turnId": 1, "seq": seq})
             elif "text" in frame and frame["text"] is not None:
                 data = json.loads(frame["text"])
                 if data.get("type") == "done":
@@ -317,7 +315,8 @@ def test_single_session_replacement(tmp_path: Path) -> None:
         with client.websocket_connect("/ws") as ws2:
             s2 = ws2.receive_json()
             assert s2["type"] == "status"
-            assert streams and streams[0].closed is True
+            assert streams
+        assert streams[0].closed is True
 
 
 def test_greeting_fires_once_when_away_over_6h_with_history(tmp_path: Path) -> None:
@@ -651,7 +650,8 @@ def test_proactive_cancel_skips_log_and_persistence(tmp_path: Path) -> None:
             msgs = _receive_until(ws, "done")
             assert msgs[-1]["turnId"] == 0
             assert msgs[-1]["status"] == "cancelled"
-            assert streams and streams[0].closed is True
+            assert streams
+        assert streams[0].closed is True
 
         assert app.state.db.get_all_messages() == []
         from backend.prompt_builder import current_day_key

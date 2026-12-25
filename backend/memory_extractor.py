@@ -22,9 +22,7 @@ _FACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bmy\s+name\s+is\s+([A-Za-z][A-Za-z\s'-]{1,35})", re.I), "Name is {}"),
     (re.compile(r"\bi(?:'m| am)\s+moving\s+to\s+([^.,!?\n]{2,50})", re.I), "Moving to {}"),
     (
-        re.compile(
-            r"\bmy\s+(dog|cat|pet)(?:'s)?\s+name\s+is\s+([A-Za-z][A-Za-z'-]{1,25})", re.I
-        ),
+        re.compile(r"\bmy\s+(dog|cat|pet)(?:'s)?\s+name\s+is\s+([A-Za-z][A-Za-z'-]{1,25})", re.I),
         "Has a {0} named {1}",
     ),
     (

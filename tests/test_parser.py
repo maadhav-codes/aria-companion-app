@@ -59,7 +59,7 @@ def test_unclosed_short_bracket_flushes_on_end_of_stream() -> None:
 
 
 def test_tts_normalization_strips_markdown_urls_and_emoji() -> None:
-    raw = "Check **this** [link](https://example.com) out — it’s `cool`… 😊 https://foo.bar"
+    raw = "Check **this** [link](https://example.com) out — it’s `cool`… 😊 https://foo.bar"  # noqa: RUF001
     normalized = normalize_for_tts(raw)
     assert "**" not in normalized
     assert "https://" not in normalized

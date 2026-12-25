@@ -160,11 +160,16 @@ def test_companion_state_helpers_and_seeding(tmp_path: Path) -> None:
 
     # Fact dedup & session summaries
     first, created1 = db.upsert_fact_dedup("Has a presentation on Friday")
-    assert created1 is True and first is not None
+    assert created1 is True
+    assert first is not None
     dup, created2 = db.upsert_fact_dedup("has a presentation on Friday")
-    assert created2 is False and dup is not None and dup["id"] == first["id"]
+    assert created2 is False
+    assert dup is not None
+    assert dup["id"] == first["id"]
     near, created3 = db.upsert_fact_dedup("Has presentation on Friday")
-    assert created3 is False and near is not None and near["id"] == first["id"]
+    assert created3 is False
+    assert near is not None
+    assert near["id"] == first["id"]
 
     db.upsert_session_summary("s1", "Talked about Friday's presentation.")
     assert db.has_session_summary("s1") is True

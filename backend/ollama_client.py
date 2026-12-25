@@ -68,7 +68,7 @@ class OllamaStream:
                     logger.warning("Skipping invalid JSON line from Ollama: %s", line[:120])
                     continue
 
-                if "error" in data and data["error"]:
+                if data.get("error"):
                     raise OllamaUnavailableError(f"Ollama error: {data['error']}")
 
                 message = data.get("message") or {}

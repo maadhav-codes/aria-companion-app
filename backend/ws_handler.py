@@ -110,8 +110,10 @@ class ClientSession:
         self._greeted = False
 
     def _log(self, level: int, msg: str, *args: Any, turn_id: int | None = None) -> None:
-        tid = turn_id if turn_id is not None else (
-            self.active_turn.turn_id if self.active_turn else None
+        tid = (
+            turn_id
+            if turn_id is not None
+            else (self.active_turn.turn_id if self.active_turn else None)
         )
         prefix = f"[session={self.session_id or '-'} turn={tid if tid is not None else '-'}] "
         logger.log(level, prefix + msg, *args)
