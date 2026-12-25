@@ -49,8 +49,7 @@ export const TIME_OF_DAY_VIGNETTE: Record<TimeOfDay, string> = {
     'bg-[radial-gradient(ellipse_85%_80%_at_38%_45%,transparent_52%,rgba(14,22,34,0.30)_100%)]',
   evening:
     'bg-[radial-gradient(ellipse_85%_80%_at_38%_45%,transparent_46%,rgba(26,14,22,0.38)_100%)]',
-  night:
-    'bg-[radial-gradient(ellipse_85%_80%_at_38%_45%,transparent_42%,rgba(6,8,18,0.48)_100%)]',
+  night: 'bg-[radial-gradient(ellipse_85%_80%_at_38%_45%,transparent_42%,rgba(6,8,18,0.48)_100%)]',
 };
 
 /**

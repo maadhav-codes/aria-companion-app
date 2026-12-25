@@ -50,7 +50,7 @@ export class BackchannelPlayer {
         } catch {
           // Fall back gracefully to gentle Web Audio synthesis.
         }
-      })
+      }),
     );
   }
 
@@ -90,7 +90,7 @@ export class BackchannelPlayer {
         } catch {
           // Fall back gracefully to gentle Web Audio synthesis.
         }
-      })
+      }),
     );
   }
 
@@ -170,7 +170,7 @@ export class BackchannelPlayer {
   public scheduleOnceForTurn(
     turnKey: string,
     kind: BackchannelKind = 'mm',
-    delayMs: number = BACKCHANNEL_DELAY_MS
+    delayMs: number = BACKCHANNEL_DELAY_MS,
   ): void {
     if (!this.canPlayForTurn(turnKey)) return;
     if (typeof window === 'undefined') return;
@@ -235,7 +235,7 @@ export class BackchannelPlayer {
 
 export function pickBackchannelKind(
   sleepy: boolean,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
 ): BackchannelKind {
   if (sleepy) return rng() < 0.55 ? 'sigh' : 'mm';
   const r = rng();

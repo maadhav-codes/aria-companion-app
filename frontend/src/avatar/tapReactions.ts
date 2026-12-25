@@ -66,7 +66,7 @@ export function canTriggerTap(
   lastTapMs: number,
   nowMs: number,
   state: AvatarState,
-  cooldownMs: number = TAP_COOLDOWN_MS
+  cooldownMs: number = TAP_COOLDOWN_MS,
 ): boolean {
   if (state !== 'idle') return false;
   return nowMs - lastTapMs >= cooldownMs;
@@ -75,7 +75,7 @@ export function canTriggerTap(
 export function pickTapReaction(
   area: HitAreaKind,
   mood: IdleMood,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
 ): TapReaction {
   const pool = area === 'head' ? HEAD_REACTIONS[mood] : BODY_REACTIONS[mood];
   const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)));
@@ -84,7 +84,14 @@ export function pickTapReaction(
     area,
     line: entry.line,
     emotion: entry.emotion,
-    motionGroup: area === 'head' ? (idx % 2 === 0 ? 'Tap' : 'Flick') : idx % 2 === 0 ? 'Tap@Body' : 'Flick@Body',
+    motionGroup:
+      area === 'head'
+        ? idx % 2 === 0
+          ? 'Tap'
+          : 'Flick'
+        : idx % 2 === 0
+          ? 'Tap@Body'
+          : 'Flick@Body',
     motionIndex: 0,
   };
 }

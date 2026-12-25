@@ -33,16 +33,106 @@ import type {
 } from './types/ws';
 
 const AMBIENT_MOTES = [
-  { left: '12%', top: '26%', size: 4, dx: '10px', dy: '-22px', duration: '15s', delay: '0s', opacity: 0.42 },
-  { left: '22%', top: '64%', size: 6, dx: '-8px', dy: '-18px', duration: '18s', delay: '-4s', opacity: 0.28 },
-  { left: '34%', top: '38%', size: 3, dx: '12px', dy: '-26px', duration: '14s', delay: '-7s', opacity: 0.45 },
-  { left: '52%', top: '22%', size: 5, dx: '-10px', dy: '-20px', duration: '17s', delay: '-2s', opacity: 0.34 },
-  { left: '66%', top: '52%', size: 4, dx: '8px', dy: '-24px', duration: '16s', delay: '-9s', opacity: 0.38 },
-  { left: '74%', top: '32%', size: 7, dx: '-12px', dy: '-16px', duration: '21s', delay: '-5s', opacity: 0.22 },
-  { left: '84%', top: '70%', size: 3.5, dx: '6px', dy: '-20px', duration: '15s', delay: '-11s', opacity: 0.36 },
-  { left: '42%', top: '74%', size: 5, dx: '10px', dy: '-15px', duration: '19s', delay: '-6s', opacity: 0.25 },
-  { left: '18%', top: '46%', size: 3, dx: '8px', dy: '-16px', duration: '13s', delay: '-3s', opacity: 0.32 },
-  { left: '62%', top: '16%', size: 4, dx: '-6px', dy: '-14px', duration: '16s', delay: '-8s', opacity: 0.3 },
+  {
+    left: '12%',
+    top: '26%',
+    size: 4,
+    dx: '10px',
+    dy: '-22px',
+    duration: '15s',
+    delay: '0s',
+    opacity: 0.42,
+  },
+  {
+    left: '22%',
+    top: '64%',
+    size: 6,
+    dx: '-8px',
+    dy: '-18px',
+    duration: '18s',
+    delay: '-4s',
+    opacity: 0.28,
+  },
+  {
+    left: '34%',
+    top: '38%',
+    size: 3,
+    dx: '12px',
+    dy: '-26px',
+    duration: '14s',
+    delay: '-7s',
+    opacity: 0.45,
+  },
+  {
+    left: '52%',
+    top: '22%',
+    size: 5,
+    dx: '-10px',
+    dy: '-20px',
+    duration: '17s',
+    delay: '-2s',
+    opacity: 0.34,
+  },
+  {
+    left: '66%',
+    top: '52%',
+    size: 4,
+    dx: '8px',
+    dy: '-24px',
+    duration: '16s',
+    delay: '-9s',
+    opacity: 0.38,
+  },
+  {
+    left: '74%',
+    top: '32%',
+    size: 7,
+    dx: '-12px',
+    dy: '-16px',
+    duration: '21s',
+    delay: '-5s',
+    opacity: 0.22,
+  },
+  {
+    left: '84%',
+    top: '70%',
+    size: 3.5,
+    dx: '6px',
+    dy: '-20px',
+    duration: '15s',
+    delay: '-11s',
+    opacity: 0.36,
+  },
+  {
+    left: '42%',
+    top: '74%',
+    size: 5,
+    dx: '10px',
+    dy: '-15px',
+    duration: '19s',
+    delay: '-6s',
+    opacity: 0.25,
+  },
+  {
+    left: '18%',
+    top: '46%',
+    size: 3,
+    dx: '8px',
+    dy: '-16px',
+    duration: '13s',
+    delay: '-3s',
+    opacity: 0.32,
+  },
+  {
+    left: '62%',
+    top: '16%',
+    size: 4,
+    dx: '-6px',
+    dy: '-14px',
+    duration: '16s',
+    delay: '-8s',
+    opacity: 0.3,
+  },
 ] as const;
 
 export default function App() {
@@ -66,9 +156,7 @@ export default function App() {
   const [avatarModelUrl, setAvatarModelUrl] = useState<string>(() => {
     try {
       const saved = window.localStorage.getItem('aria_avatar_model_url');
-      return saved && saved.startsWith('/live2d/')
-        ? saved
-        : '/live2d/Nahida/Nahida.model3.json';
+      return saved && saved.startsWith('/live2d/') ? saved : '/live2d/Nahida/Nahida.model3.json';
     } catch {
       return '/live2d/Nahida/Nahida.model3.json';
     }
@@ -294,42 +382,45 @@ export default function App() {
     avatarRef.current?.setState(nextAvatarState);
   }, []);
 
-  const sendUtterance = useCallback((pcm16: Int16Array, lastSpeechFrameTs: number) => {
-    const client = clientRef.current;
-    if (!client) return;
-    setErrorBanner(null);
-    lastSpeechTsRef.current = lastSpeechFrameTs;
-    hasVoiceAudioRef.current = false;
+  const sendUtterance = useCallback(
+    (pcm16: Int16Array, lastSpeechFrameTs: number) => {
+      const client = clientRef.current;
+      if (!client) return;
+      setErrorBanner(null);
+      lastSpeechTsRef.current = lastSpeechFrameTs;
+      hasVoiceAudioRef.current = false;
 
-    const turnId = client.allocateTurnId();
-    const started = client.sendJson({
-      type: 'utterance_start',
-      sessionId: client.sessionId,
-      turnId,
-      mode: 'speech2speech',
-      lastSpeechFrameTs,
-    });
-    if (!started) {
-      client.setActiveTurn(null);
-      setErrorBanner('Not connected to server.');
-      return;
-    }
-    client.sendBinary(encodeAudioFrame(MAGIC_UTTERANCE, turnId, 0, UTTERANCE_SAMPLE_RATE, pcm16));
-    setActiveTurnId(turnId);
-    avatarRef.current?.notifyUserActivity();
-    resetProactiveIdle();
-    avatarRef.current?.setState('thinking');
-    if (backchannelEnabledRef.current && audioUnlockedRef.current) {
-      const ctx = playerRef.current?.getAudioContext() ?? null;
-      if (ctx) {
-        backchannelRef.current?.setContext(ctx);
+      const turnId = client.allocateTurnId();
+      const started = client.sendJson({
+        type: 'utterance_start',
+        sessionId: client.sessionId,
+        turnId,
+        mode: 'speech2speech',
+        lastSpeechFrameTs,
+      });
+      if (!started) {
+        client.setActiveTurn(null);
+        setErrorBanner('Not connected to server.');
+        return;
       }
-      backchannelRef.current?.scheduleOnceForTurn(
-        `turn-${turnId}`,
-        pickBackchannelKind(sleepyRef.current)
-      );
-    }
-  }, [resetProactiveIdle]);
+      client.sendBinary(encodeAudioFrame(MAGIC_UTTERANCE, turnId, 0, UTTERANCE_SAMPLE_RATE, pcm16));
+      setActiveTurnId(turnId);
+      avatarRef.current?.notifyUserActivity();
+      resetProactiveIdle();
+      avatarRef.current?.setState('thinking');
+      if (backchannelEnabledRef.current && audioUnlockedRef.current) {
+        const ctx = playerRef.current?.getAudioContext() ?? null;
+        if (ctx) {
+          backchannelRef.current?.setContext(ctx);
+        }
+        backchannelRef.current?.scheduleOnceForTurn(
+          `turn-${turnId}`,
+          pickBackchannelKind(sleepyRef.current),
+        );
+      }
+    },
+    [resetProactiveIdle],
+  );
 
   const handleUnlockAudio = useCallback(() => {
     const player = playerRef.current;
@@ -454,8 +545,7 @@ export default function App() {
         backchannelRef.current?.stop();
         pendingEmotionRef.current = undefined;
         setActiveTurnId(null);
-        const targetId =
-          msg.turnId === 0 ? activeServerMsgIdRef.current : `asst-${msg.turnId}`;
+        const targetId = msg.turnId === 0 ? activeServerMsgIdRef.current : `asst-${msg.turnId}`;
         if (msg.turnId === 0) {
           activeServerMsgIdRef.current = null;
         }
@@ -470,7 +560,7 @@ export default function App() {
         }
         if (targetId) {
           setMessages((prev) =>
-            prev.map((m) => (m.id === targetId ? { ...m, status: msg.status } : m))
+            prev.map((m) => (m.id === targetId ? { ...m, status: msg.status } : m)),
           );
         }
         return;
@@ -535,7 +625,9 @@ export default function App() {
         vadRef.current?.setSpeakingMode(true);
         if (lastSpeechTsRef.current !== null) {
           const latencyMs = Math.round(firstAudioOutTs - lastSpeechTsRef.current);
-          console.info(`[Latency] turn=${turnId} lastSpeechFrameTs->firstAudioOutTs=${latencyMs}ms`);
+          console.info(
+            `[Latency] turn=${turnId} lastSpeechFrameTs->firstAudioOutTs=${latencyMs}ms`,
+          );
           lastSpeechTsRef.current = null;
         }
       },
@@ -716,7 +808,7 @@ export default function App() {
       }
       backchannelRef.current?.scheduleOnceForTurn(
         `turn-${turnId}`,
-        pickBackchannelKind(sleepyRef.current)
+        pickBackchannelKind(sleepyRef.current),
       );
     }
     setMessages((prev) => [
@@ -785,7 +877,10 @@ export default function App() {
           className={`pointer-events-none absolute inset-0 z-[2] mix-blend-soft-light transition-all duration-700 ${TIME_OF_DAY_RIM_TINT[activeScene]}`}
         />
         {/* Delicate floating dust / bokeh motes */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3] overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[3] overflow-hidden"
+        >
           {AMBIENT_MOTES.map((mote, idx) => (
             <span
               key={idx}

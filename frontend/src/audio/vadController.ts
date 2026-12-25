@@ -124,9 +124,7 @@ export class VadController {
     this.speakingMode = speaking;
     if (!this.vad) return;
     this.vad.setOptions({
-      positiveSpeechThreshold: speaking
-        ? VAD_CONFIG.speakingThreshold
-        : VAD_CONFIG.idleThreshold,
+      positiveSpeechThreshold: speaking ? VAD_CONFIG.speakingThreshold : VAD_CONFIG.idleThreshold,
     });
   }
 

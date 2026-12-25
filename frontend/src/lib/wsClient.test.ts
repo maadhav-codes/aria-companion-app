@@ -1,15 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  MAGIC_TTS_AUDIO,
-  TTS_SAMPLE_RATE,
-  encodeAudioFrame,
-} from './audioFrame';
-import {
-  AriaWsClient,
-  BACKOFF_INITIAL_MS,
-  BACKOFF_MAX_MS,
-  nextBackoffDelay,
-} from './wsClient';
+import { MAGIC_TTS_AUDIO, TTS_SAMPLE_RATE, encodeAudioFrame } from './audioFrame';
+import { AriaWsClient, BACKOFF_INITIAL_MS, BACKOFF_MAX_MS, nextBackoffDelay } from './wsClient';
 import type { ServerMessage } from '../types/ws';
 
 class MockWebSocket {
@@ -152,17 +143,44 @@ describe('AriaWsClient', () => {
     expect(tid).toBe(1);
 
     // Stale turnId=99 text_delta and binary frame are dropped
-    ws.receiveJson({ type: 'text_delta', sessionId: 's1', turnId: 99, text: 'stale' });
-    ws.receiveBinary(encodeAudioFrame(MAGIC_TTS_AUDIO, 99, 0, TTS_SAMPLE_RATE, new Int16Array([1])));
+    ws.receiveJson({
+      type: 'text_delta',
+      sessionId: 's1',
+      turnId: 99,
+      text: 'stale',
+    });
+    ws.receiveBinary(
+      encodeAudioFrame(MAGIC_TTS_AUDIO, 99, 0, TTS_SAMPLE_RATE, new Int16Array([1])),
+    );
 
     // Active turnId=1 passes through
-    ws.receiveJson({ type: 'text_delta', sessionId: 's1', turnId: 1, text: 'fresh' });
+    ws.receiveJson({
+      type: 'text_delta',
+      sessionId: 's1',
+      turnId: 1,
+      text: 'fresh',
+    });
     ws.receiveBinary(encodeAudioFrame(MAGIC_TTS_AUDIO, 1, 0, TTS_SAMPLE_RATE, new Int16Array([2])));
 
     // Greeting on turnId=0 accepted when idle
-    ws.receiveJson({ type: 'done', sessionId: 's1', turnId: 1, status: 'completed' });
-    ws.receiveJson({ type: 'text_delta', sessionId: 's1', turnId: 0, text: 'Welcome back!' });
-    ws.receiveJson({ type: 'done', sessionId: 's1', turnId: 0, status: 'completed' });
+    ws.receiveJson({
+      type: 'done',
+      sessionId: 's1',
+      turnId: 1,
+      status: 'completed',
+    });
+    ws.receiveJson({
+      type: 'text_delta',
+      sessionId: 's1',
+      turnId: 0,
+      text: 'Welcome back!',
+    });
+    ws.receiveJson({
+      type: 'done',
+      sessionId: 's1',
+      turnId: 0,
+      status: 'completed',
+    });
 
     expect(audioSeqs).toEqual([0]);
     const deltas = received.filter((m) => m.type === 'text_delta').map((m) => m.text);

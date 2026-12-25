@@ -145,7 +145,7 @@ export function ChatPanel({
 
   const busy = activeTurnId !== null;
   const hasStreamingAssistant = messages.some(
-    (m) => m.role === 'assistant' && m.status === 'streaming'
+    (m) => m.role === 'assistant' && m.status === 'streaming',
   );
   const showThinkingBubble = busy && !hasStreamingAssistant;
 
@@ -188,7 +188,11 @@ export function ChatPanel({
   const liveVoiceDisabled = isModeDisabled('speech2speech', statuses);
   const needsVoiceUnlock = (mode === 'text2speech' || mode === 'speech2speech') && !audioUnlocked;
   const canSend =
-    connected && !busy && !currentModeDisabled && mode !== 'speech2speech' && draft.trim().length > 0;
+    connected &&
+    !busy &&
+    !currentModeDisabled &&
+    mode !== 'speech2speech' &&
+    draft.trim().length > 0;
 
   const handleToggleSpeaker = () => {
     if (ttsDisabled) return;
@@ -221,7 +225,7 @@ export function ChatPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* AudioContext unlock prompt */}
-      {needsVoiceUnlock && (
+      {needsVoiceUnlock ? (
         <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent-text)]">
           <span>Click to enable voice playback.</span>
           <button
@@ -233,10 +237,10 @@ export function ChatPanel({
             <span>Enable Voice</span>
           </button>
         </div>
-      )}
+      ) : null}
 
       {/* Error banner */}
-      {errorBanner && (
+      {errorBanner ? (
         <div
           role="alert"
           className="mx-4 mt-3 flex items-start justify-between gap-3 rounded-lg border border-rose-500/40 bg-rose-950/60 px-3 py-2 text-xs text-rose-200"
@@ -251,7 +255,7 @@ export function ChatPanel({
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
-      )}
+      ) : null}
 
       {/* Messages */}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
@@ -277,13 +281,10 @@ export function ChatPanel({
 
             const showDayDivider =
               currentDayKey !== null && (idx === 0 || currentDayKey !== prevDayKey);
-            const nextHasDayDivider =
-              nextDayKey !== null && currentDayKey !== nextDayKey;
+            const nextHasDayDivider = nextDayKey !== null && currentDayKey !== nextDayKey;
 
-            const sameAsPrev =
-              prevMsg !== null && !showDayDivider && prevMsg.role === msg.role;
-            const sameAsNext =
-              nextMsg !== null && !nextHasDayDivider && nextMsg.role === msg.role;
+            const sameAsPrev = prevMsg !== null && !showDayDivider && prevMsg.role === msg.role;
+            const sameAsNext = nextMsg !== null && !nextHasDayDivider && nextMsg.role === msg.role;
 
             const bubbleRadius = isUser
               ? `rounded-2xl ${sameAsPrev ? 'rounded-tr-md' : ''} ${sameAsNext ? 'rounded-br-md' : 'rounded-br-sm'}`
@@ -293,11 +294,8 @@ export function ChatPanel({
             const isCopied = copiedId === msg.id;
 
             return (
-              <div
-                key={msg.id}
-                className={idx === 0 ? '' : sameAsPrev ? 'mt-1' : 'mt-3'}
-              >
-                {showDayDivider && msg.createdAt !== undefined && (
+              <div key={msg.id} className={idx === 0 ? '' : sameAsPrev ? 'mt-1' : 'mt-3'}>
+                {showDayDivider && msg.createdAt !== undefined ? (
                   <div
                     className="flex items-center justify-center py-2.5"
                     aria-label={formatDayLabel(msg.createdAt)}
@@ -306,7 +304,7 @@ export function ChatPanel({
                       {formatDayLabel(msg.createdAt)}
                     </span>
                   </div>
-                )}
+                ) : null}
                 <div
                   className={`group flex items-end gap-1.5 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
                 >
@@ -317,7 +315,7 @@ export function ChatPanel({
                         : 'border border-white/10 bg-zinc-950/40 text-zinc-100'
                     }`}
                   >
-                    <p className="whitespace-pre-wrap break-words">
+                    <p className="break-words whitespace-pre-wrap">
                       {msg.content ||
                         (msg.status === 'streaming' ? (
                           <span aria-label="Thinking">
@@ -328,17 +326,17 @@ export function ChatPanel({
                         ))}
                     </p>
                     {msg.status === 'cancelled' && (
-                      <p className="mt-1 text-[11px] font-medium uppercase tracking-wide text-amber-400/90">
+                      <p className="mt-1 text-[11px] font-medium tracking-wide text-amber-400/90 uppercase">
                         Interrupted
                       </p>
                     )}
                   </div>
                   <div
-                    className={`flex shrink-0 items-center gap-1 pb-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 ${
+                    className={`flex shrink-0 items-center gap-1 pb-1 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 ${
                       isUser ? 'flex-row-reverse' : 'flex-row'
                     }`}
                   >
-                    {canCopy && (
+                    {canCopy ? (
                       <button
                         type="button"
                         onClick={() => handleCopy(msg.id, msg.content)}
@@ -352,7 +350,7 @@ export function ChatPanel({
                           <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
                       </button>
-                    )}
+                    ) : null}
                     {msg.createdAt !== undefined && (
                       <time
                         dateTime={new Date(msg.createdAt).toISOString()}
@@ -367,14 +365,14 @@ export function ChatPanel({
             );
           })
         )}
-        {showThinkingBubble && (
+        {showThinkingBubble ? (
           <div className="mt-3 flex flex-row items-end gap-2" role="status" aria-live="polite">
             <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-sm border border-white/10 bg-zinc-950/40 px-3.5 py-2.5 text-xs text-zinc-300 backdrop-blur-md">
               <TypingDots />
               <span>{companionName} is thinking…</span>
             </div>
           </div>
-        )}
+        ) : null}
         <div ref={listEndRef} />
       </div>
 
@@ -389,7 +387,7 @@ export function ChatPanel({
                 role="group"
                 aria-label="Voice input mode"
               >
-                  <button
+                <button
                   type="button"
                   aria-pressed={voiceInputMode === 'vad'}
                   onClick={() => onVoiceInputModeChange('vad')}
@@ -416,9 +414,7 @@ export function ChatPanel({
               </div>
               <div className="flex min-w-0 items-center gap-2">
                 <span className="truncate text-xs text-zinc-400">
-                  {voiceInputMode === 'vad'
-                    ? 'Headphones required'
-                    : 'Hold Spacebar'}
+                  {voiceInputMode === 'vad' ? 'Headphones required' : 'Hold Spacebar'}
                 </span>
                 <button
                   type="button"
@@ -435,13 +431,16 @@ export function ChatPanel({
             <div className="flex min-w-0 items-center gap-2">
               {voiceInputMode === 'vad' ? (
                 <div className="flex h-[44px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-xs text-zinc-200 backdrop-blur-md">
-                  <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
-                    {vadActive && (
+                  <span
+                    className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center"
+                    aria-hidden="true"
+                  >
+                    {vadActive ? (
                       <span
                         className="absolute inset-0 rounded-full bg-emerald-400/45 transition-transform duration-75"
                         style={{ transform: `scale(${1 + micLevel * 1.45})` }}
                       />
-                    )}
+                    ) : null}
                     <span
                       className={`relative h-2 w-2 rounded-full ${
                         vadActive ? 'bg-emerald-400' : 'bg-zinc-500'
@@ -455,7 +454,11 @@ export function ChatPanel({
                         ? `Listening hands-free — speak naturally to ${companionName}`
                         : 'Starting microphone VAD...'}
                   </span>
-                  <MicLevelMeter level={micLevel} active={vadActive} barClassName="bg-emerald-400" />
+                  <MicLevelMeter
+                    level={micLevel}
+                    active={vadActive}
+                    barClassName="bg-emerald-400"
+                  />
                 </div>
               ) : (
                 <button
@@ -464,23 +467,28 @@ export function ChatPanel({
                   onPointerDown={onPttStart}
                   onPointerUp={onPttEnd}
                   onPointerLeave={onPttEnd}
-                  className={`inline-flex h-[44px] min-w-0 flex-1 select-none items-center justify-center gap-2 overflow-hidden rounded-xl border px-3 text-[13px] font-medium transition ${
+                  className={`inline-flex h-[44px] min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden rounded-xl border px-3 text-[13px] font-medium transition select-none ${
                     pttRecording
                       ? 'border-[var(--accent-border)] bg-[var(--accent)] text-white shadow-sm'
                       : 'border-white/12 bg-white/[0.05] text-zinc-100 hover:bg-white/[0.1]'
                   } disabled:cursor-not-allowed disabled:opacity-40`}
                 >
-                  <Mic className={`h-3.5 w-3.5 shrink-0 ${pttRecording ? 'animate-pulse' : ''}`} aria-hidden="true" />
+                  <Mic
+                    className={`h-3.5 w-3.5 shrink-0 ${pttRecording ? 'animate-pulse' : ''}`}
+                    aria-hidden="true"
+                  />
                   <span className="truncate">
-                    {pttRecording ? 'Recording… release to send' : 'Hold Spacebar or press here to talk'}
+                    {pttRecording
+                      ? 'Recording… release to send'
+                      : 'Hold Spacebar or press here to talk'}
                   </span>
-                  {pttRecording && (
+                  {pttRecording ? (
                     <MicLevelMeter level={micLevel} active barClassName="bg-white" />
-                  )}
+                  ) : null}
                 </button>
               )}
 
-              {busy && (
+              {busy ? (
                 <button
                   type="button"
                   onClick={onCancel}
@@ -489,7 +497,7 @@ export function ChatPanel({
                   <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   <span>Stop</span>
                 </button>
-              )}
+              ) : null}
             </div>
           </div>
         ) : (
@@ -549,7 +557,7 @@ export function ChatPanel({
                     : `Message ${companionName}...`
               }
               disabled={!connected || currentModeDisabled}
-              className="max-h-[140px] min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto rounded-xl border border-white/12 bg-white/[0.05] px-3.5 py-[11px] text-[13.5px] leading-5 text-zinc-100 placeholder:text-zinc-400/80 backdrop-blur-md transition-colors focus:border-[var(--accent-border)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              className="max-h-[140px] min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto rounded-xl border border-white/12 bg-white/[0.05] px-3.5 py-[11px] text-[13.5px] leading-5 text-zinc-100 backdrop-blur-md transition-colors placeholder:text-zinc-400/80 focus:border-[var(--accent-border)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
             {busy ? (
               <button

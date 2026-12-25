@@ -50,11 +50,13 @@ describe('AudioPlayer gapless scheduling', () => {
         createdSources.push(src);
         return src;
       }
-      async resume() {
+      resume() {
         this.state = 'running';
+        return Promise.resolve();
       }
-      async close() {
+      close() {
         this.state = 'closed';
+        return Promise.resolve();
       }
     }
 

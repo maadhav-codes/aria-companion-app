@@ -133,11 +133,11 @@ export function nextYawnDelayMs(rng: () => number = Math.random): number {
 export function pickWeightedMotion(
   mood: IdleMood,
   sleepy: boolean,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
 ): IdleMotionChoice {
   const total = IDLE_MOTION_CATALOG.reduce(
     (sum, item) => sum + (sleepy ? item.sleepyWeight : item.weights[mood]),
-    0
+    0,
   );
   if (total <= 0) return IDLE_MOTION_CATALOG[0];
 
@@ -153,7 +153,7 @@ export function pickWeightedMotion(
 export function pickIdleExpression(
   mood: IdleMood,
   sleepy: boolean,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
 ): AllowedEmotion {
   if (sleepy) return 'neutral';
   const table = IDLE_EXPRESSION_WEIGHTS[mood];
@@ -169,7 +169,7 @@ export function pickIdleExpression(
 export function shouldEnterSleepyMode(
   sleepyHour: boolean,
   isIdleState: boolean,
-  idleElapsedMs: number
+  idleElapsedMs: number,
 ): boolean {
   return sleepyHour && isIdleState && idleElapsedMs >= IDLE_LIFE_TIMING.sleepyIdleThresholdMs;
 }

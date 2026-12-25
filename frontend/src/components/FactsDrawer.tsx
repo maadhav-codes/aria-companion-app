@@ -139,7 +139,7 @@ export function FactsDrawer({
   const [companionName, setCompanionName] = useState('Aria');
   const [userName, setUserName] = useState('Friend');
   const [personalityTraits, setPersonalityTraits] = useState(
-    'warm, witty, attentive, playful, grounded'
+    'warm, witty, attentive, playful, grounded',
   );
   const [ttsVoice, setTtsVoice] = useState('af_heart');
   const [availableVoices, setAvailableVoices] = useState<KokoroVoiceOption[]>(FALLBACK_VOICES);
@@ -474,8 +474,10 @@ export function FactsDrawer({
         setError(await readApiError(res));
         return;
       }
-      const data = await res.json();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const data: unknown = await res.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json',
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -508,7 +510,10 @@ export function FactsDrawer({
       <div className="flex h-full flex-col">
         {/* Header */}
         <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-          <h1 id="facts-drawer-title" className="text-[15px] font-semibold tracking-tight text-zinc-100">
+          <h1
+            id="facts-drawer-title"
+            className="text-[15px] font-semibold tracking-tight text-zinc-100"
+          >
             Settings &amp; Memory
           </h1>
           <button
@@ -558,455 +563,473 @@ export function FactsDrawer({
 
         {/* Scrollable tab panel */}
         <div className="min-h-0 flex-1 overflow-y-auto">
-        {activeTab === 'persona' && (
-        <div role="tabpanel" id="settings-panel-persona" aria-labelledby="settings-tab-persona">
-        {/* Persona & Voice */}
-        <form
-          onSubmit={(e) => void handleSaveSettings(e)}
-          aria-label="Persona and voice settings"
-          className="space-y-3 px-5 py-4"
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Persona &amp; Voice
-            </p>
-            <button
-              type="submit"
-              disabled={
-                settingsSaving ||
-                !companionName.trim() ||
-                !userName.trim() ||
-                !personalityTraits.trim()
-              }
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
-            >
-              {settingsSaving ? 'Saving…' : 'Save'}
-            </button>
-          </div>
-
-          {/* One-click presets */}
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Persona presets">
-            {PERSONA_PRESETS.map((preset) => {
-              const active =
-                personalityTraits.trim().toLowerCase() === preset.traits.toLowerCase();
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => {
-                    setPersonalityTraits(preset.traits);
-                    setSettingsNotice(null);
-                  }}
-                  aria-pressed={active}
-                  className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                    active
-                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.1] hover:text-white'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <label className="block space-y-1">
-              <span className="text-xs text-zinc-400">Companion name</span>
-              <input
-                type="text"
-                maxLength={40}
-                value={companionName}
-                onChange={(e) => {
-                  setCompanionName(e.target.value);
-                  setSettingsNotice(null);
-                }}
-                className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs text-zinc-400">Your name</span>
-              <input
-                type="text"
-                maxLength={40}
-                value={userName}
-                onChange={(e) => {
-                  setUserName(e.target.value);
-                  setSettingsNotice(null);
-                }}
-                className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
-              />
-            </label>
-          </div>
-
-          <label className="block space-y-1">
-            <span className="text-xs text-zinc-400">Personality traits</span>
-            <textarea
-              rows={2}
-              maxLength={240}
-              value={personalityTraits}
-              onChange={(e) => {
-                setPersonalityTraits(e.target.value);
-                setSettingsNotice(null);
-              }}
-              className="w-full resize-none rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="text-xs text-zinc-400">Kokoro voice</span>
-            <select
-              value={ttsVoice}
-              onChange={(e) => {
-                setTtsVoice(e.target.value);
-                setSettingsNotice(null);
-              }}
-              className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
-            >
-              {availableVoices.map((v) => (
-                <option key={v.id} value={v.id} className="bg-zinc-900 text-zinc-100">
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {settingsError && <p className="text-xs text-rose-400">{settingsError}</p>}
-          {settingsNotice && <p className="text-xs text-emerald-400">{settingsNotice}</p>}
-        </form>
-        </div>
-        )}
-
-        {activeTab === 'scene' && (
-        <div
-          role="tabpanel"
-          id="settings-panel-scene"
-          aria-labelledby="settings-tab-scene"
-          className="space-y-4 px-5 py-4"
-        >
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Background scene
-              </p>
-              <span
-                className={`text-xs ${
-                  sceneStatus === 'saved'
-                    ? 'text-emerald-400'
-                    : sceneStatus === 'error'
-                      ? 'text-amber-400'
-                      : 'text-zinc-400'
-                }`}
+          {activeTab === 'persona' && (
+            <div role="tabpanel" id="settings-panel-persona" aria-labelledby="settings-tab-persona">
+              {/* Persona & Voice */}
+              <form
+                onSubmit={(e) => void handleSaveSettings(e)}
+                aria-label="Persona and voice settings"
+                className="space-y-3 px-5 py-4"
               >
-                {sceneStatus === 'saving'
-                  ? 'Saving…'
-                  : sceneStatus === 'saved'
-                    ? 'Saved'
-                    : sceneStatus === 'error'
-                      ? 'Local only'
-                      : 'Applies immediately'}
-              </span>
-            </div>
-            <div
-              className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1"
-              role="group"
-              aria-label="Background scene"
-            >
-              {(['auto', ...SCENE_LIST] as SceneOverride[]).map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => void handleSelectScene(opt)}
-                  aria-pressed={sceneOverride === opt}
-                  className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-                    sceneOverride === opt
-                      ? 'bg-[var(--accent-solid-85)] text-white shadow-sm'
-                      : 'text-zinc-300 hover:bg-white/[0.08] hover:text-white'
-                  }`}
-                >
-                  {SCENE_LABEL[opt]}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-zinc-400">
-              {sceneStatus === 'error'
-                ? 'Applied locally — could not sync to server.'
-                : 'Scene changes take effect and save immediately.'}
-            </p>
-          </div>
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+                    Persona &amp; Voice
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={
+                      settingsSaving ||
+                      !companionName.trim() ||
+                      !userName.trim() ||
+                      !personalityTraits.trim()
+                    }
+                    className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
+                  >
+                    {settingsSaving ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
 
-          <div className="space-y-1.5 border-t border-white/10 pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="avatar-model-select"
-                className="text-xs font-semibold uppercase tracking-wider text-zinc-400"
-              >
-                Avatar model
-              </label>
-              <span
-                className={`text-xs ${
-                  modelStatus === 'saved'
-                    ? 'text-emerald-400'
-                    : modelStatus === 'error'
-                      ? 'text-amber-400'
-                      : 'text-zinc-400'
-                }`}
-              >
-                {modelStatus === 'saving'
-                  ? 'Saving…'
-                  : modelStatus === 'saved'
-                    ? 'Saved'
-                    : modelStatus === 'error'
-                      ? 'Local only'
-                      : 'Applies immediately'}
-              </span>
-            </div>
-            <select
-              id="avatar-model-select"
-              value={avatarModelUrl}
-              onChange={(e) => void handleSelectModel(e.target.value)}
-              className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-2 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
-            >
-              {(availableModels.length > 0
-                ? availableModels
-                : [{ id: 'current', label: avatarModelUrl.split('/').slice(-2, -1)[0] || 'Default', url: avatarModelUrl }]
-              ).map((m) => (
-                <option key={m.url} value={m.url} className="bg-zinc-900 text-zinc-100">
-                  {m.label}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-zinc-400">
-              {modelStatus === 'error'
-                ? 'Applied locally — could not sync to server.'
-                : 'Switch between installed Live2D models to test them.'}
-            </p>
-          </div>
+                {/* One-click presets */}
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Persona presets">
+                  {PERSONA_PRESETS.map((preset) => {
+                    const active =
+                      personalityTraits.trim().toLowerCase() === preset.traits.toLowerCase();
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setPersonalityTraits(preset.traits);
+                          setSettingsNotice(null);
+                        }}
+                        aria-pressed={active}
+                        className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                          active
+                            ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                            : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.1] hover:text-white'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-          {/* Preferences */}
-          <section aria-label="Companion preferences" className="space-y-2 border-t border-white/10 pt-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Companion
-          </p>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-medium text-zinc-100">Thinking cues</p>
-              <p className="text-xs text-zinc-400">
-                Subtle mm/hmm sounds while thinking (never overlaps voice)
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={backchannelEnabled}
-              onClick={onToggleBackchannel}
-              className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
-                backchannelEnabled
-                  ? 'border-[var(--accent-border)] bg-[var(--accent)]'
-                  : 'border-white/15 bg-white/10'
-              }`}
-              aria-label="Toggle thinking cues"
-            >
-              <span
-                className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                  backchannelEnabled ? 'translate-x-5' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-medium text-zinc-100">Proactive check-ins</p>
-              <p className="text-xs text-zinc-400">
-                Check in after {proactiveIdleMinutes} min idle
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={proactiveEnabled}
-              onClick={onToggleProactive}
-              className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
-                proactiveEnabled
-                  ? 'border-[var(--accent-border)] bg-[var(--accent)]'
-                  : 'border-white/15 bg-white/10'
-              }`}
-              aria-label="Toggle proactive check-ins"
-            >
-              <span
-                className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                  proactiveEnabled ? 'translate-x-5' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-        </section>
-        </div>
-        )}
-
-        {activeTab === 'memory' && (
-        <div role="tabpanel" id="settings-panel-memory" aria-labelledby="settings-tab-memory">
-        {/* Token budget bar */}
-        <div className="border-b border-white/10 px-5 py-3.5">
-          <p className="mb-2 text-xs text-zinc-400">
-            Aria automatically extracts facts and session summaries in the background when idle.
-          </p>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-zinc-400">Token budget</span>
-            <span className={overBudget ? 'font-medium text-amber-400' : 'text-zinc-300'}>
-              {effectiveTokens} / {tokenBudget} tokens ({facts.length}/50 facts)
-            </span>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-            <div
-              className={`h-full transition-all ${overBudget ? 'bg-amber-500' : 'bg-[var(--accent)]'}`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          {summaries.length > 0 && (
-            <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
-              <p className="text-xs font-medium text-zinc-200">Recent sessions</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-zinc-400">
-                {summaries.slice(0, 3).map((s) => (
-                  <li key={s.session_id} className="leading-snug">
-                    {s.summary}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {overBudget && (
-            <p className="mt-2 text-xs text-amber-300">
-              Over budget: {excludedCount} lowest-priority fact{excludedCount === 1 ? '' : 's'} will
-              be excluded from prompts. Reorder or shorten facts to include all.
-            </p>
-          )}
-        </div>
-
-        {/* Add fact */}
-        <form onSubmit={handleAddFact} className="border-b border-white/10 px-5 py-3">
-          <label htmlFor="new-fact-input" className="sr-only">
-            Add a fact about you
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="new-fact-input"
-              type="text"
-              maxLength={200}
-              value={newFact}
-              onChange={(e) => setNewFact(e.target.value)}
-              placeholder="e.g., Lives in Ranchi, drinks black coffee"
-              className="flex-1 rounded-lg border border-white/12 bg-white/[0.05] px-3 py-1.5 text-[13.5px] text-zinc-100 placeholder:text-zinc-400/75 focus:border-[var(--accent-border)] focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={busy || !newFact.trim()}
-              className="rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
-            >
-              Add
-            </button>
-          </div>
-          {error && <p className="mt-2 text-xs text-rose-400">{error}</p>}
-          {notice && <p className="mt-2 text-xs text-emerald-400">{notice}</p>}
-        </form>
-
-        {/* Facts list */}
-        <div className="space-y-2 px-5 py-3">
-          {facts.length === 0 ? (
-            <p className="py-8 text-center text-xs text-zinc-400">
-              No saved facts yet. Add facts above so Aria knows them naturally.
-            </p>
-          ) : (
-            facts.map((fact, idx) => (
-              <div
-                key={fact.id}
-                className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-[13.5px]"
-              >
-                {editingId === fact.id ? (
-                  <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block space-y-1">
+                    <span className="text-xs text-zinc-400">Companion name</span>
                     <input
                       type="text"
-                      maxLength={200}
-                      value={editingText}
-                      onChange={(e) => setEditingText(e.target.value)}
-                      className="w-full rounded-lg border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
+                      maxLength={40}
+                      value={companionName}
+                      onChange={(e) => {
+                        setCompanionName(e.target.value);
+                        setSettingsNotice(null);
+                      }}
+                      className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
                     />
-                    <div className="flex justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(null);
-                          setEditingText('');
-                        }}
-                        className="rounded-md px-2.5 py-1 text-xs text-zinc-300 transition hover:bg-white/10 hover:text-white"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy || !editingText.trim()}
-                        onClick={() => void handleSaveEdit(fact)}
-                        className="rounded-md bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
-                      >
-                        Save
-                      </button>
-                    </div>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs text-zinc-400">Your name</span>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={userName}
+                      onChange={(e) => {
+                        setUserName(e.target.value);
+                        setSettingsNotice(null);
+                      }}
+                      className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
+                    />
+                  </label>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-xs text-zinc-400">Personality traits</span>
+                  <textarea
+                    rows={2}
+                    maxLength={240}
+                    value={personalityTraits}
+                    onChange={(e) => {
+                      setPersonalityTraits(e.target.value);
+                      setSettingsNotice(null);
+                    }}
+                    className="w-full resize-none rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs text-zinc-400">Kokoro voice</span>
+                  <select
+                    value={ttsVoice}
+                    onChange={(e) => {
+                      setTtsVoice(e.target.value);
+                      setSettingsNotice(null);
+                    }}
+                    className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
+                  >
+                    {availableVoices.map((v) => (
+                      <option key={v.id} value={v.id} className="bg-zinc-900 text-zinc-100">
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {settingsError ? <p className="text-xs text-rose-400">{settingsError}</p> : null}
+                {settingsNotice ? (
+                  <p className="text-xs text-emerald-400">{settingsNotice}</p>
+                ) : null}
+              </form>
+            </div>
+          )}
+
+          {activeTab === 'scene' && (
+            <div
+              role="tabpanel"
+              id="settings-panel-scene"
+              aria-labelledby="settings-tab-scene"
+              className="space-y-4 px-5 py-4"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+                    Background scene
+                  </p>
+                  <span
+                    className={`text-xs ${
+                      sceneStatus === 'saved'
+                        ? 'text-emerald-400'
+                        : sceneStatus === 'error'
+                          ? 'text-amber-400'
+                          : 'text-zinc-400'
+                    }`}
+                  >
+                    {sceneStatus === 'saving'
+                      ? 'Saving…'
+                      : sceneStatus === 'saved'
+                        ? 'Saved'
+                        : sceneStatus === 'error'
+                          ? 'Local only'
+                          : 'Applies immediately'}
+                  </span>
+                </div>
+                <div
+                  className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1"
+                  role="group"
+                  aria-label="Background scene"
+                >
+                  {(['auto', ...SCENE_LIST] as SceneOverride[]).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => void handleSelectScene(opt)}
+                      aria-pressed={sceneOverride === opt}
+                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                        sceneOverride === opt
+                          ? 'bg-[var(--accent-solid-85)] text-white shadow-sm'
+                          : 'text-zinc-300 hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      {SCENE_LABEL[opt]}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-zinc-400">
+                  {sceneStatus === 'error'
+                    ? 'Applied locally — could not sync to server.'
+                    : 'Scene changes take effect and save immediately.'}
+                </p>
+              </div>
+
+              <div className="space-y-1.5 border-t border-white/10 pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="avatar-model-select"
+                    className="text-xs font-semibold tracking-wider text-zinc-400 uppercase"
+                  >
+                    Avatar model
+                  </label>
+                  <span
+                    className={`text-xs ${
+                      modelStatus === 'saved'
+                        ? 'text-emerald-400'
+                        : modelStatus === 'error'
+                          ? 'text-amber-400'
+                          : 'text-zinc-400'
+                    }`}
+                  >
+                    {modelStatus === 'saving'
+                      ? 'Saving…'
+                      : modelStatus === 'saved'
+                        ? 'Saved'
+                        : modelStatus === 'error'
+                          ? 'Local only'
+                          : 'Applies immediately'}
+                  </span>
+                </div>
+                <select
+                  id="avatar-model-select"
+                  value={avatarModelUrl}
+                  onChange={(e) => void handleSelectModel(e.target.value)}
+                  className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-2 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
+                >
+                  {(availableModels.length > 0
+                    ? availableModels
+                    : [
+                        {
+                          id: 'current',
+                          label: avatarModelUrl.split('/').slice(-2, -1)[0] || 'Default',
+                          url: avatarModelUrl,
+                        },
+                      ]
+                  ).map((m) => (
+                    <option key={m.url} value={m.url} className="bg-zinc-900 text-zinc-100">
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-zinc-400">
+                  {modelStatus === 'error'
+                    ? 'Applied locally — could not sync to server.'
+                    : 'Switch between installed Live2D models to test them.'}
+                </p>
+              </div>
+
+              {/* Preferences */}
+              <section
+                aria-label="Companion preferences"
+                className="space-y-2 border-t border-white/10 pt-4"
+              >
+                <p className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+                  Companion
+                </p>
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-medium text-zinc-100">Thinking cues</p>
+                    <p className="text-xs text-zinc-400">
+                      Subtle mm/hmm sounds while thinking (never overlaps voice)
+                    </p>
                   </div>
-                ) : (
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="break-words text-zinc-100">{fact.fact}</p>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        disabled={busy || idx === 0}
-                        onClick={() => void handleMove(idx, -1)}
-                        className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100 disabled:opacity-30"
-                        title="Move up (higher priority)"
-                        aria-label="Move fact up"
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy || idx === facts.length - 1}
-                        onClick={() => void handleMove(idx, 1)}
-                        className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100 disabled:opacity-30"
-                        title="Move down (lower priority)"
-                        aria-label="Move fact down"
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          setEditingId(fact.id);
-                          setEditingText(fact.fact);
-                        }}
-                        className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
-                        title="Edit fact"
-                        aria-label="Edit fact"
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleDeleteFact(fact.id)}
-                        className="rounded p-1 text-rose-400 transition hover:bg-rose-500/15"
-                        aria-label="Delete fact"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={backchannelEnabled}
+                    onClick={onToggleBackchannel}
+                    className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
+                      backchannelEnabled
+                        ? 'border-[var(--accent-border)] bg-[var(--accent)]'
+                        : 'border-white/15 bg-white/10'
+                    }`}
+                    aria-label="Toggle thinking cues"
+                  >
+                    <span
+                      className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                        backchannelEnabled ? 'translate-x-5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-medium text-zinc-100">Proactive check-ins</p>
+                    <p className="text-xs text-zinc-400">
+                      Check in after {proactiveIdleMinutes} min idle
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={proactiveEnabled}
+                    onClick={onToggleProactive}
+                    className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
+                      proactiveEnabled
+                        ? 'border-[var(--accent-border)] bg-[var(--accent)]'
+                        : 'border-white/15 bg-white/10'
+                    }`}
+                    aria-label="Toggle proactive check-ins"
+                  >
+                    <span
+                      className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                        proactiveEnabled ? 'translate-x-5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {activeTab === 'memory' && (
+            <div role="tabpanel" id="settings-panel-memory" aria-labelledby="settings-tab-memory">
+              {/* Token budget bar */}
+              <div className="border-b border-white/10 px-5 py-3.5">
+                <p className="mb-2 text-xs text-zinc-400">
+                  Aria automatically extracts facts and session summaries in the background when
+                  idle.
+                </p>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">Token budget</span>
+                  <span className={overBudget ? 'font-medium text-amber-400' : 'text-zinc-300'}>
+                    {effectiveTokens} / {tokenBudget} tokens ({facts.length}/50 facts)
+                  </span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className={`h-full transition-all ${overBudget ? 'bg-amber-500' : 'bg-[var(--accent)]'}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                {summaries.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                    <p className="text-xs font-medium text-zinc-200">Recent sessions</p>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-zinc-400">
+                      {summaries.slice(0, 3).map((s) => (
+                        <li key={s.session_id} className="leading-snug">
+                          {s.summary}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
+                {overBudget ? (
+                  <p className="mt-2 text-xs text-amber-300">
+                    Over budget: {excludedCount} lowest-priority fact
+                    {excludedCount === 1 ? '' : 's'} will be excluded from prompts. Reorder or
+                    shorten facts to include all.
+                  </p>
+                ) : null}
               </div>
-            ))
+
+              {/* Add fact */}
+              <form
+                onSubmit={(e) => {
+                  void handleAddFact(e);
+                }}
+                className="border-b border-white/10 px-5 py-3"
+              >
+                <label htmlFor="new-fact-input" className="sr-only">
+                  Add a fact about you
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="new-fact-input"
+                    type="text"
+                    maxLength={200}
+                    value={newFact}
+                    onChange={(e) => setNewFact(e.target.value)}
+                    placeholder="e.g., Lives in Ranchi, drinks black coffee"
+                    className="flex-1 rounded-lg border border-white/12 bg-white/[0.05] px-3 py-1.5 text-[13.5px] text-zinc-100 placeholder:text-zinc-400/75 focus:border-[var(--accent-border)] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy || !newFact.trim()}
+                    className="rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
+                  >
+                    Add
+                  </button>
+                </div>
+                {error ? <p className="mt-2 text-xs text-rose-400">{error}</p> : null}
+                {notice ? <p className="mt-2 text-xs text-emerald-400">{notice}</p> : null}
+              </form>
+
+              {/* Facts list */}
+              <div className="space-y-2 px-5 py-3">
+                {facts.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-zinc-400">
+                    No saved facts yet. Add facts above so Aria knows them naturally.
+                  </p>
+                ) : (
+                  facts.map((fact, idx) => (
+                    <div
+                      key={fact.id}
+                      className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-[13.5px]"
+                    >
+                      {editingId === fact.id ? (
+                        <div className="space-y-2">
+                          <input
+                            type="text"
+                            maxLength={200}
+                            value={editingText}
+                            onChange={(e) => setEditingText(e.target.value)}
+                            className="w-full rounded-lg border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
+                          />
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingId(null);
+                                setEditingText('');
+                              }}
+                              className="rounded-md px-2.5 py-1 text-xs text-zinc-300 transition hover:bg-white/10 hover:text-white"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy || !editingText.trim()}
+                              onClick={() => void handleSaveEdit(fact)}
+                              className="rounded-md bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="break-words text-zinc-100">{fact.fact}</p>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={busy || idx === 0}
+                              onClick={() => void handleMove(idx, -1)}
+                              className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100 disabled:opacity-30"
+                              title="Move up (higher priority)"
+                              aria-label="Move fact up"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy || idx === facts.length - 1}
+                              onClick={() => void handleMove(idx, 1)}
+                              className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100 disabled:opacity-30"
+                              title="Move down (lower priority)"
+                              aria-label="Move fact down"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setEditingId(fact.id);
+                                setEditingText(fact.fact);
+                              }}
+                              className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
+                              title="Edit fact"
+                              aria-label="Edit fact"
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleDeleteFact(fact.id)}
+                              className="rounded p-1 text-rose-400 transition hover:bg-rose-500/15"
+                              aria-label="Delete fact"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           )}
-        </div>
-        </div>
-        )}
         </div>
 
         {/* Footer actions */}

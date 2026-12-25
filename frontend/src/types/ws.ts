@@ -28,7 +28,11 @@ export type ClientMessage =
     }
   | { type: 'cancel'; sessionId: string; turnId: number }
   | { type: 'audio_ack'; sessionId: string; turnId: number; seq: number }
-  | { type: 'proactive_request'; sessionId: string; mode: 'text2text' | 'text2speech' }
+  | {
+      type: 'proactive_request';
+      sessionId: string;
+      mode: 'text2text' | 'text2speech';
+    }
   | { type: 'pong' };
 
 export type ServerMessage =

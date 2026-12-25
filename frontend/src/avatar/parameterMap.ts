@@ -159,7 +159,7 @@ export function dumpModelParameters(coreModel: CoreModelLike): Map<string, Param
 export function clampParam(
   bounds: ReadonlyMap<string, ParameterBounds>,
   id: string,
-  value: number
+  value: number,
 ): number | null {
   const entry = bounds.get(id);
   if (!entry) return null;
@@ -171,7 +171,7 @@ export function setParamClamped(
   bounds: ReadonlyMap<string, ParameterBounds>,
   id: string,
   value: number,
-  weight = 1
+  weight = 1,
 ): boolean {
   const clamped = clampParam(bounds, id, value);
   if (clamped === null) return false;
@@ -191,7 +191,7 @@ export function computeRms(samples: Float32Array): number {
 export function stepMouthOpen(
   previous: number,
   rms: number,
-  cfg: RmsLipSyncConfig = DEFAULT_RMS_CONFIG
+  cfg: RmsLipSyncConfig = DEFAULT_RMS_CONFIG,
 ): number {
   const targetOpen = clamp((rms - cfg.noiseFloor) * cfg.gain, 0, 1);
   const coeff = targetOpen > previous ? cfg.attack : cfg.release;

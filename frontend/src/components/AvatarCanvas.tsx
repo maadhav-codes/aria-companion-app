@@ -31,7 +31,7 @@ const STATE_BADGE: Record<AvatarState, string> = {
 
 export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function AvatarCanvas(
   { modelUrl = DEFAULT_MODEL_URL },
-  ref
+  ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<AvatarController | null>(null);
@@ -54,7 +54,7 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
       setAnalyser: (analyser, isPlayingFn) =>
         controllerRef.current?.setAnalyser(analyser, isPlayingFn),
     }),
-    []
+    [],
   );
 
   useEffect(() => {
@@ -88,21 +88,34 @@ export const AvatarCanvas = forwardRef<AvatarHandle, AvatarCanvasProps>(function
     controllerRef.current?.triggerTap(e.clientX, e.clientY);
   };
 
-  return (
-    <div
-      className="relative flex h-full w-full items-center justify-center overflow-hidden"
-      onClick={handleCanvasClick}
-    >
-      <div ref={containerRef} className="h-full w-full" />
+  const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const rect = e.currentTarget.getBoundingClientRect();
+      controllerRef.current?.triggerTap(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    }
+  };
 
-      {tapLine && (
+  return (
+    <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
+      <div
+        ref={containerRef}
+        role="button"
+        tabIndex={0}
+        aria-label="Interact with avatar"
+        onClick={handleCanvasClick}
+        onKeyDown={handleCanvasKeyDown}
+        className="h-full w-full focus:outline-none"
+      />
+
+      {tapLine ? (
         <div
           role="status"
           className="pointer-events-none absolute top-16 left-1/2 z-20 max-w-xs -translate-x-1/2 rounded-2xl border border-white/12 bg-zinc-950/80 px-4 py-2 text-center text-xs font-medium text-zinc-100 shadow-lg backdrop-blur-md"
         >
           {tapLine}
         </div>
-      )}
+      ) : null}
 
       {status === 'ready' && (
         <span

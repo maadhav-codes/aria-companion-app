@@ -43,9 +43,19 @@ export function StatusBadges({ connection, statuses }: StatusBadgesProps) {
   const connStatus: ComponentStatus =
     connection === 'open' ? 'ready' : connection === 'connecting' ? 'loading' : 'error';
 
-  const items: Array<{ key: string; label: string; status: ComponentStatus; text: string }> = [
+  const items: Array<{
+    key: string;
+    label: string;
+    status: ComponentStatus;
+    text: string;
+  }> = [
     { key: 'ws', label: 'WebSocket', status: connStatus, text: connection },
-    { key: 'ollama', label: 'LLM', status: statuses.ollama, text: statuses.ollama },
+    {
+      key: 'ollama',
+      label: 'LLM',
+      status: statuses.ollama,
+      text: statuses.ollama,
+    },
     { key: 'stt', label: 'STT', status: statuses.stt, text: statuses.stt },
     { key: 'tts', label: 'TTS', status: statuses.tts, text: statuses.tts },
   ];
@@ -109,7 +119,7 @@ export function StatusBadges({ connection, statuses }: StatusBadgesProps) {
         )}
       </button>
 
-      {open && (
+      {open ? (
         <div
           role="region"
           aria-label="Service status details"
@@ -130,7 +140,7 @@ export function StatusBadges({ connection, statuses }: StatusBadgesProps) {
             ))}
           </ul>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

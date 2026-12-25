@@ -156,7 +156,7 @@ export class AvatarController {
       autoDensity: true,
     });
 
-    const view = this.app.view as HTMLCanvasElement;
+    const view = this.app.view;
     view.style.width = '100%';
     view.style.height = '100%';
     view.style.display = 'block';
@@ -212,7 +212,7 @@ export class AvatarController {
       }
       console.info(
         `[Avatar] Loaded ${this.modelUrl} (${this.bounds.size} parameters, ${this.partIds.size} parts, ${this.motionGroups.size} motion groups)`,
-        Array.from(this.bounds.values())
+        Array.from(this.bounds.values()),
       );
 
       // Apply physics-driving inputs (head/body angles, breath, gaze, mouth, brows, debug pulses)
@@ -233,8 +233,12 @@ export class AvatarController {
         this.needsResize = true;
       });
       this.resizeObserver.observe(this.container);
-      window.addEventListener('pointermove', this.handlePointerMove, { passive: true });
-      view.addEventListener('pointerleave', this.handlePointerLeave, { passive: true });
+      window.addEventListener('pointermove', this.handlePointerMove, {
+        passive: true,
+      });
+      view.addEventListener('pointerleave', this.handlePointerLeave, {
+        passive: true,
+      });
 
       // Single Pixi ticker loop drives update + overrides + render.
       this.app.ticker.add(this.tick);
@@ -410,7 +414,7 @@ export class AvatarController {
   private hitTestModel(clientX: number, clientY: number, rerender = true): HitAreaKind | null {
     if (!this.app || !this.model || this.destroyed) return null;
 
-    const view = this.app.view as HTMLCanvasElement;
+    const view = this.app.view;
     const rect = view.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
 
@@ -603,7 +607,7 @@ export class AvatarController {
   private setHoverCursor(hovering: boolean): void {
     if (this.isHoveringModel === hovering || !this.app) return;
     this.isHoveringModel = hovering;
-    const view = this.app.view as HTMLCanvasElement;
+    const view = this.app.view;
     view.style.cursor = hovering ? 'pointer' : 'default';
   }
 
@@ -667,8 +671,7 @@ export class AvatarController {
     }
 
     // Heavily damped gaze (paused during speaking/thinking and under reduced motion)
-    const allowGaze =
-      !this.reducedMotion && this.state !== 'speaking' && this.state !== 'thinking';
+    const allowGaze = !this.reducedMotion && this.state !== 'speaking' && this.state !== 'thinking';
     const tx = allowGaze ? this.gazeTargetX : 0;
     const ty = allowGaze ? this.gazeTargetY : 0;
     const damp = Math.min(1, dt * 3.5);
@@ -679,7 +682,7 @@ export class AvatarController {
     const shouldSleep = shouldEnterSleepyMode(
       this.sleepyHour,
       this.state === 'idle',
-      now - this.lastActivityMs
+      now - this.lastActivityMs,
     );
     if (shouldSleep && !this.isSleepyMode) {
       this.isSleepyMode = true;
@@ -737,7 +740,7 @@ export class AvatarController {
           coreModel,
           this.bounds,
           'ParamBreath',
-          0.5 + 0.25 * Math.sin(this.breathPhase)
+          0.5 + 0.25 * Math.sin(this.breathPhase),
         );
       }
       const breezeScale = this.isSleepyMode ? 0.35 : 1;
@@ -781,9 +784,17 @@ export class AvatarController {
     // 5. Speaking pose (engaged posture + subtle rhythmic head nod even during preview)
     if (this.speakingBlend > 0.01 && !this.reducedMotion) {
       const speakWave = Math.sin(this.breathPhase * 2.6);
-      const nod = (this.smoothedMouth > 0.05 ? this.smoothedMouth * 5 : 2.8 * Math.abs(speakWave)) * this.speakingBlend;
+      const nod =
+        (this.smoothedMouth > 0.05 ? this.smoothedMouth * 5 : 2.8 * Math.abs(speakWave)) *
+        this.speakingBlend;
       setParamClamped(coreModel, this.bounds, 'ParamAngleY', nod, 0.55);
-      setParamClamped(coreModel, this.bounds, 'ParamAngleX', speakWave * 3.5 * this.speakingBlend, 0.45);
+      setParamClamped(
+        coreModel,
+        this.bounds,
+        'ParamAngleX',
+        speakWave * 3.5 * this.speakingBlend,
+        0.45,
+      );
     }
 
     // 6. Sleepy head droop when idle & sleepy mode active
@@ -855,7 +866,7 @@ export class AvatarController {
     this.resizeObserver = null;
     window.removeEventListener('pointermove', this.handlePointerMove);
     if (this.app) {
-      const view = this.app.view as HTMLCanvasElement;
+      const view = this.app.view;
       view.removeEventListener('pointerleave', this.handlePointerLeave);
     }
     this.motionMedia?.removeEventListener('change', this.handleReducedMotionChange);
@@ -866,7 +877,11 @@ export class AvatarController {
         this.model.destroy();
         this.model = null;
       }
-      this.app.destroy(true, { children: true, texture: true, baseTexture: true });
+      this.app.destroy(true, {
+        children: true,
+        texture: true,
+        baseTexture: true,
+      });
       this.app = null;
     }
   }

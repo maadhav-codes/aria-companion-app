@@ -19,7 +19,7 @@ export function encodeAudioFrame(
   turnId: number,
   seq: number,
   sampleRate: number,
-  pcm: Int16Array
+  pcm: Int16Array,
 ): ArrayBuffer {
   if (magic !== MAGIC_UTTERANCE && magic !== MAGIC_TTS_AUDIO) {
     throw new Error(`Invalid audio frame magic byte: 0x${magic.toString(16)}`);
@@ -31,7 +31,7 @@ export function encodeAudioFrame(
   view.setUint32(5, seq, true);
   view.setUint32(9, sampleRate, true);
   new Uint8Array(buffer, AUDIO_FRAME_HEADER_SIZE).set(
-    new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)
+    new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength),
   );
   return buffer;
 }
@@ -39,7 +39,7 @@ export function encodeAudioFrame(
 export function decodeAudioFrame(buffer: ArrayBuffer): DecodedAudioFrame {
   if (buffer.byteLength < AUDIO_FRAME_HEADER_SIZE) {
     throw new Error(
-      `Binary audio frame too short: ${buffer.byteLength} bytes (min ${AUDIO_FRAME_HEADER_SIZE})`
+      `Binary audio frame too short: ${buffer.byteLength} bytes (min ${AUDIO_FRAME_HEADER_SIZE})`,
     );
   }
   const view = new DataView(buffer);
