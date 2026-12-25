@@ -11,29 +11,6 @@ import type {
   SummariesResponse,
 } from '../types/ws';
 
-const PERSONA_PRESETS: Array<{ id: string; label: string; traits: string }> = [
-  {
-    id: 'default',
-    label: 'Warm & playful',
-    traits: 'warm, witty, attentive, playful, grounded',
-  },
-  {
-    id: 'study',
-    label: 'Study buddy',
-    traits: 'focused, encouraging, calm, clear, supportive',
-  },
-  {
-    id: 'sarcastic',
-    label: 'Sarcastic best friend',
-    traits: 'dry-witted, teasing, loyal, sharp, candid',
-  },
-  {
-    id: 'chill',
-    label: 'Chill late-night listener',
-    traits: 'calm, cozy, empathetic, unhurried, gentle',
-  },
-];
-
 const FALLBACK_VOICES: KokoroVoiceOption[] = [
   { id: 'af_heart', label: 'Heart (US · warm)', accent: 'en-us' },
   { id: 'af_bella', label: 'Bella (US · bright)', accent: 'en-us' },
@@ -121,7 +98,6 @@ export function FactsDrawer({
   const savedSettingsRef = useRef({
     companion_name: 'Aria',
     user_name: 'Friend',
-    personality_traits: 'warm, witty, attentive, playful, grounded',
     tts_voice: 'af_heart',
     avatar_model_url: avatarModelUrl,
   });
@@ -138,9 +114,6 @@ export function FactsDrawer({
 
   const [companionName, setCompanionName] = useState('Aria');
   const [userName, setUserName] = useState('Friend');
-  const [personalityTraits, setPersonalityTraits] = useState(
-    'warm, witty, attentive, playful, grounded',
-  );
   const [ttsVoice, setTtsVoice] = useState('af_heart');
   const [availableVoices, setAvailableVoices] = useState<KokoroVoiceOption[]>(FALLBACK_VOICES);
   const [settingsSaving, setSettingsSaving] = useState(false);
@@ -155,12 +128,10 @@ export function FactsDrawer({
       const data = (await res.json()) as AppSettingsResponse;
       setCompanionName(data.companion_name);
       setUserName(data.user_name);
-      setPersonalityTraits(data.personality_traits);
       setTtsVoice(data.tts_voice);
       savedSettingsRef.current = {
         companion_name: data.companion_name,
         user_name: data.user_name,
-        personality_traits: data.personality_traits,
         tts_voice: data.tts_voice,
         avatar_model_url: data.avatar_model_url,
       };
@@ -229,7 +200,6 @@ export function FactsDrawer({
         body: JSON.stringify({
           companion_name: companionName.trim(),
           user_name: userName.trim(),
-          personality_traits: personalityTraits.trim(),
           tts_voice: ttsVoice,
           scene_override: sceneOverride,
           avatar_model_url: avatarModelUrl,
@@ -242,12 +212,10 @@ export function FactsDrawer({
       const data = (await res.json()) as AppSettingsResponse;
       setCompanionName(data.companion_name);
       setUserName(data.user_name);
-      setPersonalityTraits(data.personality_traits);
       setTtsVoice(data.tts_voice);
       savedSettingsRef.current = {
         companion_name: data.companion_name,
         user_name: data.user_name,
-        personality_traits: data.personality_traits,
         tts_voice: data.tts_voice,
         avatar_model_url: data.avatar_model_url,
       };
@@ -577,42 +545,11 @@ export function FactsDrawer({
                   </p>
                   <button
                     type="submit"
-                    disabled={
-                      settingsSaving ||
-                      !companionName.trim() ||
-                      !userName.trim() ||
-                      !personalityTraits.trim()
-                    }
+                    disabled={settingsSaving || !companionName.trim() || !userName.trim()}
                     className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-40"
                   >
                     {settingsSaving ? 'Saving…' : 'Save'}
                   </button>
-                </div>
-
-                {/* One-click presets */}
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Persona presets">
-                  {PERSONA_PRESETS.map((preset) => {
-                    const active =
-                      personalityTraits.trim().toLowerCase() === preset.traits.toLowerCase();
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => {
-                          setPersonalityTraits(preset.traits);
-                          setSettingsNotice(null);
-                        }}
-                        aria-pressed={active}
-                        className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                          active
-                            ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                            : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.1] hover:text-white'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -643,20 +580,6 @@ export function FactsDrawer({
                     />
                   </label>
                 </div>
-
-                <label className="block space-y-1">
-                  <span className="text-xs text-zinc-400">Personality traits</span>
-                  <textarea
-                    rows={2}
-                    maxLength={240}
-                    value={personalityTraits}
-                    onChange={(e) => {
-                      setPersonalityTraits(e.target.value);
-                      setSettingsNotice(null);
-                    }}
-                    className="w-full resize-none rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
-                  />
-                </label>
 
                 <label className="block space-y-1">
                   <span className="text-xs text-zinc-400">Kokoro voice</span>

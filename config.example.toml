@@ -26,7 +26,6 @@ recent_messages_limit = 100
 [persona]
 companion_name = "Aria"
 user_name = "Friend"
-personality_traits = "warm, witty, attentive, playful, grounded"
 allowed_emotions = ["happy", "sad", "thoughtful", "surprised", "shy", "neutral"]
 greeting_away_hours = 6
 

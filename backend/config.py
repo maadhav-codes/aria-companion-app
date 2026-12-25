@@ -43,7 +43,6 @@ class DatabaseConfig(_StrictModel):
 class PersonaConfig(_StrictModel):
     companion_name: str
     user_name: str
-    personality_traits: str
     allowed_emotions: list[str]
     greeting_away_hours: float = Field(gt=0)
 

@@ -186,7 +186,6 @@ def test_settings_get_put_and_validation(tmp_path: Path) -> None:
         payload = {
             "companion_name": "Luna",
             "user_name": "Mayur",
-            "personality_traits": "calm, cozy, empathetic, unhurried, gentle",
             "tts_voice": "bf_emma",
             "scene_override": "night",
             "avatar_model_url": chosen_model,

@@ -18,8 +18,9 @@ MAX_HISTORY_TOKENS = 2200
 TEMPLATE_OVERHEAD_RESERVE = 200
 
 SYSTEM_PROMPT_TEMPLATE = (
-    "You are {{COMPANION_NAME}}, a warm, playful companion chatting with {{USER_NAME}}.\n"
-    "Personality: {{PERSONALITY_TRAITS}}. You are not an assistant, you are company.\n"
+    "You are {{COMPANION_NAME}}, a companion chatting with {{USER_NAME}}.\n"
+    "Personality: warm, witty, attentive, playful, grounded. "
+    "You are not an assistant, you are company.\n"
     "Current local date/time: {{DATETIME}}. Use it naturally, never recite it unprompted.\n"
     "{{TIME_OF_DAY_BLOCK}}"
     "{{FAMILIARITY_BLOCK}}"
@@ -411,7 +412,6 @@ class PromptBuilder:
             {
                 "COMPANION_NAME": self.config.persona.companion_name,
                 "USER_NAME": self.config.persona.user_name,
-                "PERSONALITY_TRAITS": self.config.persona.personality_traits,
                 "DATETIME": format_local_datetime(now_dt),
                 "TIME_OF_DAY_BLOCK": tod_block,
                 "FAMILIARITY_BLOCK": familiarity_block,

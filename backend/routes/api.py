@@ -80,9 +80,6 @@ def apply_settings_to_config(cfg: AppConfig, overrides: dict[str, Any]) -> None:
     user_name = overrides.get("user_name")
     if isinstance(user_name, str) and user_name.strip():
         cfg.persona.user_name = user_name.strip()
-    personality_traits = overrides.get("personality_traits")
-    if isinstance(personality_traits, str) and personality_traits.strip():
-        cfg.persona.personality_traits = personality_traits.strip()
     tts_voice = overrides.get("tts_voice")
     if isinstance(tts_voice, str) and tts_voice.strip():
         cfg.tts.voice = tts_voice.strip()
@@ -102,7 +99,6 @@ def _serialize_settings(cfg: AppConfig, overrides: dict[str, Any]) -> dict[str, 
     return {
         "companion_name": cfg.persona.companion_name,
         "user_name": cfg.persona.user_name,
-        "personality_traits": cfg.persona.personality_traits,
         "tts_voice": cfg.tts.voice,
         "scene_override": scene_override,
         "avatar_model_url": cfg.avatar.model_url,
@@ -172,7 +168,6 @@ class SettingsUpdateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     companion_name: str = Field(min_length=1, max_length=40)
     user_name: str = Field(min_length=1, max_length=40)
-    personality_traits: str = Field(min_length=1, max_length=240)
     tts_voice: str = Field(min_length=1, max_length=64)
     scene_override: str | None = None
     avatar_model_url: str | None = None
@@ -332,13 +327,13 @@ async def update_settings(body: SettingsUpdateBody, request: Request) -> Any:
 
     companion_name = body.companion_name.strip()
     user_name = body.user_name.strip()
-    personality_traits = body.personality_traits.strip()
     tts_voice = body.tts_voice.strip()
-    if not companion_name or not user_name or not personality_traits or not tts_voice:
+    existing = db.get_settings_overrides()
+    if not companion_name or not user_name or not tts_voice:
         return error_response(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "validation_error",
-            "Name, traits, and voice fields must not be empty.",
+            "Name and voice fields must not be empty.",
         )
 
     if tts_voice not in KOKORO_VOICE_IDS and tts_voice != cfg.tts.voice:
@@ -348,7 +343,6 @@ async def update_settings(body: SettingsUpdateBody, request: Request) -> Any:
             f"Unsupported Kokoro voice: '{tts_voice}'.",
         )
 
-    existing = db.get_settings_overrides()
     scene_override = existing.get("scene_override", "auto")
     if body.scene_override is not None:
         if body.scene_override not in VALID_SCENE_OVERRIDES:
@@ -375,7 +369,6 @@ async def update_settings(body: SettingsUpdateBody, request: Request) -> Any:
     new_overrides = {
         "companion_name": companion_name,
         "user_name": user_name,
-        "personality_traits": personality_traits,
         "tts_voice": tts_voice,
         "scene_override": scene_override,
         "avatar_model_url": avatar_model_url,

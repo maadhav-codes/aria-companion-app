@@ -121,7 +121,6 @@ export interface AvatarModelOption {
 export interface AppSettingsResponse {
   companion_name: string;
   user_name: string;
-  personality_traits: string;
   tts_voice: string;
   scene_override: 'auto' | 'morning' | 'afternoon' | 'evening' | 'night';
   avatar_model_url: string;
@@ -132,7 +131,6 @@ export interface AppSettingsResponse {
 export interface AppSettingsUpdatePayload {
   companion_name: string;
   user_name: string;
-  personality_traits: string;
   tts_voice: string;
   scene_override: 'auto' | 'morning' | 'afternoon' | 'evening' | 'night';
   avatar_model_url?: string;
