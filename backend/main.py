@@ -197,6 +197,7 @@ def create_app(
     app.state.db = db
     app.state.health = health
     app.state.ws_manager = ws_manager
+    app.state.tts_worker = tts
 
     register_exception_handlers(app)
 

@@ -960,7 +960,9 @@ export default function App() {
         onToggleBackchannel={() => setBackchannelEnabled((v) => !v)}
         proactiveEnabled={proactiveEnabled}
         onToggleProactive={() => setProactiveEnabled((v) => !v)}
+        onProactiveEnabledChange={setProactiveEnabled}
         proactiveIdleMinutes={proactiveIdleMinutes}
+        onProactiveIdleMinutesChange={setProactiveIdleMinutes}
         sceneOverride={sceneOverride}
         onSceneOverrideChange={setSceneOverride}
         avatarModelUrl={avatarModelUrl}

@@ -121,6 +121,11 @@ export interface AvatarModelOption {
 export interface AppSettingsResponse {
   companion_name: string;
   user_name: string;
+  greeting_away_hours: number;
+  num_predict_voice: number;
+  num_predict_text: number;
+  proactive_enabled: boolean;
+  proactive_idle_minutes: number;
   tts_voice: string;
   scene_override: 'auto' | 'morning' | 'afternoon' | 'evening' | 'night';
   avatar_model_url: string;
@@ -131,6 +136,11 @@ export interface AppSettingsResponse {
 export interface AppSettingsUpdatePayload {
   companion_name: string;
   user_name: string;
+  greeting_away_hours?: number;
+  num_predict_voice?: number;
+  num_predict_text?: number;
+  proactive_enabled?: boolean;
+  proactive_idle_minutes?: number;
   tts_voice: string;
   scene_override: 'auto' | 'morning' | 'afternoon' | 'evening' | 'night';
   avatar_model_url?: string;

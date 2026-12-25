@@ -151,15 +151,17 @@ class TtsWorker:
         turn_id: int,
         is_active: Callable[[int], bool] | None,
         speed: float | None = None,
+        voice: str | None = None,
     ) -> tuple[bytes, int] | None:
         if is_active is not None and not is_active(turn_id):
             return None
         fn = self._synth_fn or self._default_synth
-        effective_cfg = (
-            self.config.model_copy(update={"speed": speed})
-            if speed is not None and speed != self.config.speed
-            else self.config
-        )
+        updates: dict[str, Any] = {}
+        if speed is not None and speed != self.config.speed:
+            updates["speed"] = speed
+        if voice is not None and voice != self.config.voice:
+            updates["voice"] = voice
+        effective_cfg = self.config.model_copy(update=updates) if updates else self.config
         try:
             samples, sample_rate = fn(text, effective_cfg)
             pcm_bytes = float32_to_pcm16_bytes(samples)
@@ -179,6 +181,7 @@ class TtsWorker:
         turn_id: int,
         is_active: Callable[[int], bool] | None = None,
         speed: float | None = None,
+        voice: str | None = None,
     ) -> tuple[bytes, int] | None:
         """Synthesize text into (s16le PCM bytes, sample_rate) off the event loop.
 
@@ -186,7 +189,7 @@ class TtsWorker:
         """
         loop = asyncio.get_running_loop()
         result = await loop.run_in_executor(
-            self._executor, self._run_job, text, turn_id, is_active, speed
+            self._executor, self._run_job, text, turn_id, is_active, speed, voice
         )
         if is_active is not None and not is_active(turn_id):
             return None

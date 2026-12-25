@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import wave
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ from backend.prompt_builder import (
     estimate_tokens,
 )
 from backend.schemas import ComponentStatus
+from backend.workers.tts_worker import TtsError
 
 router = APIRouter(prefix="/api")
 
@@ -86,6 +89,25 @@ def apply_settings_to_config(cfg: AppConfig, overrides: dict[str, Any]) -> None:
     avatar_model_url = overrides.get("avatar_model_url")
     if isinstance(avatar_model_url, str) and avatar_model_url.strip():
         cfg.avatar.model_url = avatar_model_url.strip()
+    greeting_away_hours = overrides.get("greeting_away_hours")
+    if isinstance(greeting_away_hours, (int, float)) and greeting_away_hours > 0:
+        cfg.persona.greeting_away_hours = float(greeting_away_hours)
+    num_predict_voice = overrides.get("num_predict_voice")
+    if isinstance(num_predict_voice, int) and not isinstance(num_predict_voice, bool):
+        cfg.ollama.num_predict_voice = max(1, num_predict_voice)
+    num_predict_text = overrides.get("num_predict_text")
+    if isinstance(num_predict_text, int) and not isinstance(num_predict_text, bool):
+        cfg.ollama.num_predict_text = max(1, num_predict_text)
+    proactive_enabled = overrides.get("proactive_enabled")
+    if isinstance(proactive_enabled, bool):
+        cfg.proactive.enabled = proactive_enabled
+    proactive_idle_minutes = overrides.get("proactive_idle_minutes")
+    if (
+        isinstance(proactive_idle_minutes, (int, float))
+        and not isinstance(proactive_idle_minutes, bool)
+        and proactive_idle_minutes > 0
+    ):
+        cfg.proactive.idle_timeout_minutes = float(proactive_idle_minutes)
 
 
 def _serialize_settings(cfg: AppConfig, overrides: dict[str, Any]) -> dict[str, Any]:
@@ -99,6 +121,11 @@ def _serialize_settings(cfg: AppConfig, overrides: dict[str, Any]) -> dict[str, 
     return {
         "companion_name": cfg.persona.companion_name,
         "user_name": cfg.persona.user_name,
+        "greeting_away_hours": cfg.persona.greeting_away_hours,
+        "num_predict_voice": cfg.ollama.num_predict_voice,
+        "num_predict_text": cfg.ollama.num_predict_text,
+        "proactive_enabled": cfg.proactive.enabled,
+        "proactive_idle_minutes": cfg.proactive.idle_timeout_minutes,
         "tts_voice": cfg.tts.voice,
         "scene_override": scene_override,
         "avatar_model_url": cfg.avatar.model_url,
@@ -171,6 +198,17 @@ class SettingsUpdateBody(BaseModel):
     tts_voice: str = Field(min_length=1, max_length=64)
     scene_override: str | None = None
     avatar_model_url: str | None = None
+    greeting_away_hours: float | None = Field(default=None, ge=0.5, le=72)
+    num_predict_voice: int | None = Field(default=None, ge=32, le=1024)
+    num_predict_text: int | None = Field(default=None, ge=64, le=2048)
+    proactive_enabled: bool | None = None
+    proactive_idle_minutes: float | None = Field(default=None, ge=1, le=120)
+
+
+class VoicePreviewBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    voice: str = Field(min_length=1, max_length=64)
+    text: str | None = Field(default=None, max_length=160)
 
 
 def _get_db(request: Request) -> Database:
@@ -366,12 +404,37 @@ async def update_settings(body: SettingsUpdateBody, request: Request) -> Any:
         avatar_model_url = candidate_url
 
     candidate_cfg = cfg.model_copy(deep=True)
-    new_overrides = {
+    new_overrides: dict[str, Any] = {
         "companion_name": companion_name,
         "user_name": user_name,
         "tts_voice": tts_voice,
         "scene_override": scene_override,
         "avatar_model_url": avatar_model_url,
+        "greeting_away_hours": (
+            body.greeting_away_hours
+            if body.greeting_away_hours is not None
+            else existing.get("greeting_away_hours", cfg.persona.greeting_away_hours)
+        ),
+        "num_predict_voice": (
+            body.num_predict_voice
+            if body.num_predict_voice is not None
+            else existing.get("num_predict_voice", cfg.ollama.num_predict_voice)
+        ),
+        "num_predict_text": (
+            body.num_predict_text
+            if body.num_predict_text is not None
+            else existing.get("num_predict_text", cfg.ollama.num_predict_text)
+        ),
+        "proactive_enabled": (
+            body.proactive_enabled
+            if body.proactive_enabled is not None
+            else existing.get("proactive_enabled", cfg.proactive.enabled)
+        ),
+        "proactive_idle_minutes": (
+            body.proactive_idle_minutes
+            if body.proactive_idle_minutes is not None
+            else existing.get("proactive_idle_minutes", cfg.proactive.idle_timeout_minutes)
+        ),
     }
     apply_settings_to_config(candidate_cfg, new_overrides)
     try:
@@ -386,6 +449,55 @@ async def update_settings(body: SettingsUpdateBody, request: Request) -> Any:
     db.save_settings_overrides(new_overrides)
     apply_settings_to_config(cfg, new_overrides)
     return _serialize_settings(cfg, new_overrides)
+
+
+def _pcm16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_bytes)
+    return buf.getvalue()
+
+
+@router.post("/voice-preview")
+async def preview_voice(body: VoicePreviewBody, request: Request) -> Response:
+    cfg = _get_config(request)
+    voice = body.voice.strip()
+    if voice not in KOKORO_VOICE_IDS and voice != cfg.tts.voice:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "validation_error",
+            f"Unsupported Kokoro voice: '{voice}'.",
+        )
+    tts_worker = getattr(request.app.state, "tts_worker", None)
+    if tts_worker is None:
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "tts_unavailable",
+            "Voice preview is unavailable right now.",
+        )
+    sample_text = (body.text or "").strip() or (
+        f"Hey {cfg.persona.user_name}, I'm {cfg.persona.companion_name}. Nice to hear your voice!"
+    )
+    try:
+        result = await tts_worker.synthesize(sample_text, turn_id=0, voice=voice)
+    except TtsError as exc:
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "tts_failed",
+            exc.message,
+        )
+    if result is None:
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "tts_failed",
+            "Voice preview synthesis returned no audio.",
+        )
+    pcm_bytes, sample_rate = result
+    wav_bytes = _pcm16_to_wav_bytes(pcm_bytes, sample_rate)
+    return Response(content=wav_bytes, media_type="audio/wav")
 
 
 @router.get("/summaries")

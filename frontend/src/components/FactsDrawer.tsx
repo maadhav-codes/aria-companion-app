@@ -1,4 +1,15 @@
-import { ArrowDown, ArrowUp, Brain, Pencil, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Brain,
+  Loader2,
+  Pencil,
+  Play,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { SCENE_LABEL, SCENE_LIST, type SceneOverride } from '../lib/timeOfDay';
 import type {
@@ -10,6 +21,26 @@ import type {
   SessionSummary,
   SummariesResponse,
 } from '../types/ws';
+
+const REPLY_LENGTH_PRESETS: Array<{
+  id: 'concise' | 'balanced' | 'detailed';
+  label: string;
+  voiceTokens: number;
+  textTokens: number;
+}> = [
+  { id: 'concise', label: 'Concise', voiceTokens: 100, textTokens: 256 },
+  { id: 'balanced', label: 'Balanced', voiceTokens: 150, textTokens: 512 },
+  { id: 'detailed', label: 'Detailed', voiceTokens: 260, textTokens: 900 },
+];
+
+function inferReplyLength(
+  voiceTokens: number,
+  textTokens: number,
+): 'concise' | 'balanced' | 'detailed' {
+  if (voiceTokens <= 115 && textTokens <= 320) return 'concise';
+  if (voiceTokens >= 210 || textTokens >= 720) return 'detailed';
+  return 'balanced';
+}
 
 const FALLBACK_VOICES: KokoroVoiceOption[] = [
   { id: 'af_heart', label: 'Heart (US · warm)', accent: 'en-us' },
@@ -28,7 +59,9 @@ interface FactsDrawerProps {
   onToggleBackchannel: () => void;
   proactiveEnabled: boolean;
   onToggleProactive: () => void;
+  onProactiveEnabledChange: (enabled: boolean) => void;
   proactiveIdleMinutes: number;
+  onProactiveIdleMinutesChange: (minutes: number) => void;
   sceneOverride: SceneOverride;
   onSceneOverrideChange: (scene: SceneOverride) => void;
   avatarModelUrl: string;
@@ -82,7 +115,9 @@ export function FactsDrawer({
   onToggleBackchannel,
   proactiveEnabled,
   onToggleProactive,
+  onProactiveEnabledChange,
   proactiveIdleMinutes,
+  onProactiveIdleMinutesChange,
   sceneOverride,
   onSceneOverrideChange,
   avatarModelUrl,
@@ -114,11 +149,68 @@ export function FactsDrawer({
 
   const [companionName, setCompanionName] = useState('Aria');
   const [userName, setUserName] = useState('Friend');
+  const [greetingAwayHours, setGreetingAwayHours] = useState<number>(6);
+  const [replyLength, setReplyLength] = useState<'concise' | 'balanced' | 'detailed'>('balanced');
+  const [idleMinutesDraft, setIdleMinutesDraft] = useState<number>(proactiveIdleMinutes);
   const [ttsVoice, setTtsVoice] = useState('af_heart');
   const [availableVoices, setAvailableVoices] = useState<KokoroVoiceOption[]>(FALLBACK_VOICES);
+  const [previewState, setPreviewState] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+
+  const stopPreview = useCallback(() => {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current = null;
+    }
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPreviewState('idle');
+  }, []);
+
+  const handlePreviewVoice = async () => {
+    if (previewState === 'playing' || previewState === 'loading') {
+      stopPreview();
+      return;
+    }
+    setPreviewError(null);
+    setPreviewState('loading');
+    try {
+      const res = await fetch('/api/voice-preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ voice: ttsVoice }),
+      });
+      if (!res.ok) {
+        setPreviewError(await readApiError(res));
+        setPreviewState('idle');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      previewUrlRef.current = url;
+      previewAudioRef.current = audio;
+      audio.onended = () => {
+        stopPreview();
+      };
+      audio.onerror = () => {
+        setPreviewError('Could not play voice preview.');
+        stopPreview();
+      };
+      setPreviewState('playing');
+      await audio.play();
+    } catch {
+      setPreviewError('Voice preview failed.');
+      stopPreview();
+    }
+  };
 
   const loadSettings = useCallback(async () => {
     setSettingsError(null);
@@ -128,6 +220,11 @@ export function FactsDrawer({
       const data = (await res.json()) as AppSettingsResponse;
       setCompanionName(data.companion_name);
       setUserName(data.user_name);
+      setGreetingAwayHours(data.greeting_away_hours);
+      setReplyLength(inferReplyLength(data.num_predict_voice, data.num_predict_text));
+      setIdleMinutesDraft(data.proactive_idle_minutes);
+      onProactiveIdleMinutesChange(data.proactive_idle_minutes);
+      onProactiveEnabledChange(data.proactive_enabled);
       setTtsVoice(data.tts_voice);
       savedSettingsRef.current = {
         companion_name: data.companion_name,
@@ -148,7 +245,12 @@ export function FactsDrawer({
     } catch {
       // Keep local defaults if settings endpoint is temporarily unreachable.
     }
-  }, [onAvatarModelUrlChange, onCompanionNameChange]);
+  }, [
+    onAvatarModelUrlChange,
+    onCompanionNameChange,
+    onProactiveEnabledChange,
+    onProactiveIdleMinutesChange,
+  ]);
 
   const loadFacts = useCallback(async () => {
     setError(null);
@@ -183,16 +285,21 @@ export function FactsDrawer({
       void loadSettings();
       void loadFacts();
     } else if (dialog.open) {
+      stopPreview();
       setConfirmAction(null);
       dialog.close();
     }
-  }, [open, loadFacts, loadSettings]);
+  }, [open, loadFacts, loadSettings, stopPreview]);
+
+  useEffect(() => () => stopPreview(), [stopPreview]);
 
   const handleSaveSettings = async (e: FormEvent) => {
     e.preventDefault();
     setSettingsSaving(true);
     setSettingsError(null);
     setSettingsNotice(null);
+    const lengthPreset =
+      REPLY_LENGTH_PRESETS.find((p) => p.id === replyLength) ?? REPLY_LENGTH_PRESETS[1];
     try {
       const res = await fetch('/api/settings', {
         method: 'PUT',
@@ -200,6 +307,11 @@ export function FactsDrawer({
         body: JSON.stringify({
           companion_name: companionName.trim(),
           user_name: userName.trim(),
+          greeting_away_hours: Math.min(72, Math.max(0.5, Number(greetingAwayHours) || 6)),
+          num_predict_voice: lengthPreset.voiceTokens,
+          num_predict_text: lengthPreset.textTokens,
+          proactive_enabled: proactiveEnabled,
+          proactive_idle_minutes: Math.min(120, Math.max(1, Number(idleMinutesDraft) || 10)),
           tts_voice: ttsVoice,
           scene_override: sceneOverride,
           avatar_model_url: avatarModelUrl,
@@ -212,6 +324,10 @@ export function FactsDrawer({
       const data = (await res.json()) as AppSettingsResponse;
       setCompanionName(data.companion_name);
       setUserName(data.user_name);
+      setGreetingAwayHours(data.greeting_away_hours);
+      setReplyLength(inferReplyLength(data.num_predict_voice, data.num_predict_text));
+      setIdleMinutesDraft(data.proactive_idle_minutes);
+      onProactiveIdleMinutesChange(data.proactive_idle_minutes);
       setTtsVoice(data.tts_voice);
       savedSettingsRef.current = {
         companion_name: data.companion_name,
@@ -581,23 +697,146 @@ export function FactsDrawer({
                   </label>
                 </div>
 
+                <div className="space-y-1">
+                  <span className="block text-xs text-zinc-400">Kokoro voice</span>
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label="Kokoro voice"
+                      value={ttsVoice}
+                      onChange={(e) => {
+                        stopPreview();
+                        setPreviewError(null);
+                        setTtsVoice(e.target.value);
+                        setSettingsNotice(null);
+                      }}
+                      className="min-w-0 flex-1 rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
+                    >
+                      {availableVoices.map((v) => (
+                        <option key={v.id} value={v.id} className="bg-zinc-900 text-zinc-100">
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => void handlePreviewVoice()}
+                      aria-label={
+                        previewState === 'playing' ? 'Stop voice preview' : 'Preview voice'
+                      }
+                      title={previewState === 'playing' ? 'Stop preview' : 'Preview voice'}
+                      className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.05] text-zinc-200 transition hover:bg-white/[0.12] hover:text-white"
+                    >
+                      {previewState === 'loading' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : previewState === 'playing' ? (
+                        <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                  {previewError ? <p className="text-xs text-rose-400">{previewError}</p> : null}
+                </div>
+
+                {/* Reply length */}
+                <div className="space-y-1.5">
+                  <span className="block text-xs text-zinc-400">Reply length</span>
+                  <div
+                    role="group"
+                    aria-label="Reply length"
+                    className="grid grid-cols-3 gap-1 rounded-lg border border-white/10 bg-white/[0.03] p-1"
+                  >
+                    {REPLY_LENGTH_PRESETS.map((preset) => {
+                      const active = replyLength === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setReplyLength(preset.id);
+                            setSettingsNotice(null);
+                          }}
+                          className={`rounded-md px-2 py-1 text-xs font-medium transition ${
+                            active
+                              ? 'bg-[var(--accent)] text-white shadow-sm'
+                              : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Away greeting threshold */}
                 <label className="block space-y-1">
-                  <span className="text-xs text-zinc-400">Kokoro voice</span>
-                  <select
-                    value={ttsVoice}
+                  <span className="text-xs text-zinc-400">Away greeting threshold (hours)</span>
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={72}
+                    step={0.5}
+                    value={greetingAwayHours}
                     onChange={(e) => {
-                      setTtsVoice(e.target.value);
+                      setGreetingAwayHours(Number(e.target.value));
                       setSettingsNotice(null);
                     }}
                     className="w-full rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[13.5px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none"
-                  >
-                    {availableVoices.map((v) => (
-                      <option key={v.id} value={v.id} className="bg-zinc-900 text-zinc-100">
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </label>
+
+                {/* Proactive check-ins */}
+                <div className="space-y-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-medium text-zinc-100">Proactive check-ins</p>
+                      <p className="text-xs text-zinc-400">Start a conversation when idle</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={proactiveEnabled}
+                      onClick={() => {
+                        onToggleProactive();
+                        setSettingsNotice(null);
+                      }}
+                      aria-label="Toggle proactive check-ins"
+                      className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
+                        proactiveEnabled
+                          ? 'border-[var(--accent-border)] bg-[var(--accent)]'
+                          : 'border-white/15 bg-white/10'
+                      }`}
+                    >
+                      <span
+                        className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                          proactiveEnabled ? 'translate-x-5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <label
+                    className={`flex items-center justify-between gap-3 text-xs ${
+                      proactiveEnabled ? 'text-zinc-300' : 'text-zinc-500'
+                    }`}
+                  >
+                    <span>Idle delay (minutes)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      step={1}
+                      disabled={!proactiveEnabled}
+                      value={idleMinutesDraft}
+                      onChange={(e) => {
+                        setIdleMinutesDraft(Number(e.target.value));
+                        setSettingsNotice(null);
+                      }}
+                      className="w-20 rounded-lg border border-white/12 bg-white/[0.05] px-2 py-1 text-right text-[13px] text-zinc-100 focus:border-[var(--accent-border)] focus:outline-none disabled:opacity-40"
+                    />
+                  </label>
+                </div>
 
                 {settingsError ? <p className="text-xs text-rose-400">{settingsError}</p> : null}
                 {settingsNotice ? (
